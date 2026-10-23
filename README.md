@@ -9,15 +9,24 @@
 <p align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></p>
 
 <p align="center">
+  <a href="#installation"><img src="https://img.shields.io/badge/iOS-17%2B-39434D?style=flat-square" alt="iOS 17+"></a>
+  <a href="App"><img src="https://img.shields.io/badge/UI-SwiftUI-C45136?style=flat-square&amp;logo=swift&amp;logoColor=white" alt="Built with SwiftUI"></a>
+  <a href="#features"><img src="https://img.shields.io/badge/Widgets-WidgetKit-586C60?style=flat-square" alt="WidgetKit widgets"></a>
+  <a href="#features"><img src="https://img.shields.io/badge/Storage-On%20device-536879?style=flat-square" alt="On-device storage"></a>
+</p>
+
+<p align="center">
   <a href="#features">Features</a> ·
   <a href="#installation">Installation</a> ·
   <a href="#using-nextbeat">User guide</a> ·
   <a href="docs/PLAN_FORMAT.md">JSON format</a>
 </p>
 
-NextBeat turns a seven-day plan into a timetable you can check throughout the day. Import a week of tasks, adjust them in the app, and see the current task, its time range, a short note, and what comes next from a Home Screen widget.
+NextBeat is inspired by the familiar school timetable: a week laid out in one place, with a clear view of what to do and when. It pairs that format with AI-assisted planning. Your AI agent arranges time around your goals, commitments, and routines; you review the plan and import it into NextBeat to follow it from your Home Screen.
 
-Plans and widget settings stay on your device. No account or server is required. You can prepare a plan yourself or use an external assistant such as Muse to produce the JSON; NextBeat does not call AI services.
+The seven-day timetable shows the week at a glance, while a separate panel highlights the task to focus on, its start and end times, and a short reminder. When plans change, edit them in the app or ask your AI agent to rework the schedule and import the updated JSON.
+
+Plans and widget settings stay on your device. No NextBeat account or server is required. Conversations with your AI agent take place in the external tool you choose; NextBeat does not call AI services or send your plans to them.
 
 <p align="center">
   <img src="Screenshots/nextbeat-widget-task-dividers.png" width="280" alt="NextBeat weekly timetable widget in light mode">
@@ -121,11 +130,54 @@ If you regenerate the project with XcodeGen, first record your signing changes i
 
 ## Using NextBeat
 
-1. **Prepare a week.** Start with the [example JSON](Examples/week-2026-10-05.json) or the [format guide](docs/PLAN_FORMAT.md). Use the intended Monday date and plan time zone. The bundled example is dated October 5–11, 2026; change all seven dates to use it for another week.
-2. **Import it.** Copy the JSON, open **导入** (Import), and choose **粘贴并预览** (Paste & Preview) or **粘贴并应用** (Paste & Apply). Preview requires **确认保存这一周** (Confirm Save). Apply replaces the same week immediately after validation.
-3. **Adjust the schedule.** Open **周计划** (Weekly Plan), select a week and day, and tap a task to edit it. Use **添加事项** to add a task or the trash button to delete one.
-4. **Personalize the widget.** Open **设置** (Settings), edit the top reflection or bottom heading and text, then tap **保存并更新小组件** (Save & Update Widget).
-5. **Back up a week.** In Weekly Plan, choose **导出 JSON** (Export JSON), then copy or share it to Files. Export each week you want to keep. Widget reflection settings are not included in a week export.
+### 1. Give your AI agent the sample format
+
+Open **导入** (Import) and tap **填入示例** (Fill Example). Touch and hold inside the plan text editor, choose **Select All → Copy**, and paste the contents into your AI agent. You do not need to save the sample.
+
+The sample demonstrates the format and is dated **October 5–11, 2026**. Tell your agent the Monday date of your intended week and the plan's time zone, such as `America/New_York`, so it can update all seven dates. You can also share the repository's [example JSON](Examples/week-2026-10-05.json) and [format guide](docs/PLAN_FORMAT.md).
+
+### 2. Talk through your week
+
+Start with fixed commitments, then add habits and goals. Include frequency, duration, and preferred times where possible. Leave room for commuting, meals, rest, and transitions between activities. Ask your agent to clarify anything it needs before scheduling.
+
+For example:
+
+> Help me plan a week using the NextBeat example I provided. First confirm the dates, time zone, and any missing details; do not generate JSON yet. I work weekdays from 9 am to 5 pm with a 30-minute commute each way. I would like three one-hour workouts, half an hour of reading every day, and half a day free on the weekend. Keep my fixed commitments, fit the other activities around them, and allow time for rest and transitions.
+
+### 3. Review a readable timetable first
+
+Ask for a Monday-to-Sunday draft showing **start time, end time, task, and a short note**, as a table or a list for each day. Check for conflicts, realistic durations, and enough rest, then refine it through conversation. Keep notes practical: “Warm up for 10 minutes” or “Write down one idea after reading.”
+
+### 4. Turn the approved plan into JSON
+
+Once the schedule looks right, ask for **plain JSON covering all seven days**, using the sample's fields, without commentary or Markdown code fences. You can add these requirements:
+
+> Convert the approved timetable into NextBeat JSON. week_start must be the intended Monday; timezone must use the agreed IANA time zone. Include seven consecutive days, with an empty items array for days without tasks. Sort each day's tasks by time, avoid overlaps, and give every task a nonempty title. Use 00:00–23:59 for start; end may be 24:00 to mark the end of that date. Split any other overnight activity at midnight. Include title and a short tip for each task. Output only JSON.
+
+### 5. Import the plan and check your widget
+
+Copy the JSON and return to **导入** (Import):
+
+- **粘贴并预览** (Paste & Preview): review the seven days, then tap **确认保存这一周** (Confirm Save). Recommended for your first import.
+- **粘贴并应用** (Paste & Apply): save immediately after the complete plan passes validation. Use this for a plan you have already reviewed.
+
+If validation fails, give your agent the error message and original JSON, and ask for a corrected, complete week. Failed validation leaves the saved plan unchanged.
+
+After saving, check the dates in **周计划** (Weekly Plan), then return to the Home Screen. The widget shows the current week in the plan's time zone; future weeks remain saved in the app. Saving requests a widget refresh, but iOS controls when it appears, so there may be a short delay.
+
+### 6. Tell your agent when plans change
+
+Explain what was added, cancelled, or moved. Ask your agent to preserve fixed commitments, rearrange the remaining tasks, and describe its changes before producing JSON. If you have edited the plan in the app, first copy the latest version from **周计划 → 导出 JSON** (Weekly Plan → Export JSON) so the agent works from the current schedule.
+
+> Update this latest plan: something has come up on Thursday evening, so that workout needs to move. Keep completed tasks and other fixed commitments, find a suitable workout slot, check for conflicts, and list the changes for my review. Once I confirm, keep the original week_start and return the complete seven-day JSON, including every unchanged task.
+
+**Importing the same week_start replaces the entire saved week.** Always import the full week, rather than only the changed tasks. Export a backup before applying an update if you want to keep the previous version.
+
+### Everyday editing and settings
+
+- **Edit tasks:** in **周计划** (Weekly Plan), select a week and day, then tap a task. Use **添加事项** to add one or the trash button to delete it.
+- **Widget text:** in **设置** (Settings), edit the top reflection or bottom heading and text, then tap **保存并更新小组件** (Save & Update Widget).
+- **Backups:** in **周计划 → 导出 JSON** (Weekly Plan → Export JSON), copy or share a file to Files. Export each week separately; widget text settings are not included in week exports.
 
 <details>
 <summary>View the import screen</summary>
@@ -154,3 +206,9 @@ Free Personal Team signing lasts seven days. Reconnect the phone and run the sam
 ## Feedback
 
 Report bugs and suggest improvements in [Issues](https://github.com/Blue4u0610/NextBeat/issues). For a display problem, include the iOS version, widget size, and a screenshot. For an import problem, include the error message and a small example with personal content removed.
+
+## Creator
+
+Created and maintained by **Blue**.
+
+Contact: [bluelan0610@outlook.com](mailto:bluelan0610@outlook.com)

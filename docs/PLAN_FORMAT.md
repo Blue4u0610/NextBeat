@@ -2,7 +2,7 @@
 
 [Back to NextBeat](../README.md) · English · [简体中文](PLAN_FORMAT.zh-CN.md)
 
-NextBeat imports one complete week at a time. Paste plain JSON into the Import tab, without Markdown code fences or explanatory text. If you use Muse or another assistant to prepare a plan, give it this format and the time zone you want to use.
+NextBeat imports one complete week at a time. Paste plain JSON into the Import tab, without Markdown code fences or explanatory text. If you use your AI agent to prepare a plan, give it this format and the time zone you want to use. For the full workflow, from discussing a schedule to importing it, see the [user guide](../README.md#using-nextbeat).
 
 ## Example
 

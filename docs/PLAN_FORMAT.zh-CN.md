@@ -2,7 +2,7 @@
 
 [返回 NextBeat](../README.zh-CN.md) · [English](PLAN_FORMAT.md) · 简体中文
 
-NextBeat 每次导入完整的一周。请在“导入”页粘贴纯 JSON，不要包含 Markdown 代码围栏或额外说明。让 Muse 等外部助手生成计划时，可以提供本文格式，并指定计划使用的时区。
+NextBeat 每次导入完整的一周。请在“导入”页粘贴纯 JSON，不要包含 Markdown 代码围栏或额外说明。让你的 AI Agent 生成计划时，可以提供本文格式，并指定计划使用的时区。从讨论安排到导入计划的完整流程，见[使用方法](../README.zh-CN.md#使用方法)。
 
 ## 示例
 
