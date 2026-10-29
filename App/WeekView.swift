@@ -10,11 +10,12 @@ private struct EditorRoute: Identifiable {
 }
 
 struct WeekView: View {
+    @Environment(\.nextBeatLanguage) private var language
     @EnvironmentObject private var model: NextBeatModel
     @State private var selectedDay: String?
     @State private var editor: EditorRoute?
     @State private var showingExport = false
-    @State private var actionError: String?
+    @State private var actionError: Error?
 
     private var plan: WeekPlan? { model.selectedPlan }
 
@@ -30,7 +31,7 @@ struct WeekView: View {
                         }
                     }
                 } else {
-                    ContentUnavailableView("还没有周计划", systemImage: "calendar", description: Text("在“导入”页粘贴完整的七天 JSON。"))
+                    ContentUnavailableView(language.text("还没有周计划", "No weekly plans yet"), systemImage: "calendar", description: Text(language.text("在“导入”页粘贴完整的七天 JSON。", "Paste a full seven-day JSON plan in Import.")))
                         .frame(maxWidth: .infinity)
                         .padding(.top, 80)
                 }
@@ -40,7 +41,7 @@ struct WeekView: View {
             .frame(maxWidth: .infinity)
         }
         .background(Color(uiColor: .systemGroupedBackground))
-        .navigationTitle("周计划")
+        .navigationTitle(language.text("周计划", "Week"))
         .sheet(item: $editor) { route in
             TaskEditorView(item: route.item, day: route.day) { newItem in
                 try model.updateItem(week: route.week, day: route.day, index: route.index, item: newItem)
@@ -49,10 +50,10 @@ struct WeekView: View {
         .sheet(isPresented: $showingExport) {
             if let plan { ExportView(plan: plan) }
         }
-        .alert("操作失败", isPresented: Binding(get: { actionError != nil }, set: { if !$0 { actionError = nil } })) {
-            Button("好", role: .cancel) { actionError = nil }
+        .alert(language.text("操作失败", "Couldn’t save changes"), isPresented: Binding(get: { actionError != nil }, set: { if !$0 { actionError = nil } })) {
+            Button(language.text("好", "OK"), role: .cancel) { actionError = nil }
         } message: {
-            Text(actionError ?? "")
+            Text(actionError?.localizedDescription(in: language) ?? "")
         }
         .onAppear { selectTodayIfNeeded() }
         .onChange(of: model.selectedWeekStart) { _, _ in selectTodayIfNeeded(force: true) }
@@ -60,7 +61,7 @@ struct WeekView: View {
 
     private func weekHeader(_ plan: WeekPlan) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("\(plan.weekStart) 开始的一周")
+            Text(language.text("\(plan.weekStart) 开始的一周", "Week of \(plan.weekStart)"))
                 .font(.title2.bold())
             Text(plan.timezone)
                 .font(.subheadline)
@@ -71,10 +72,10 @@ struct WeekView: View {
                         Button(week.weekStart) { model.selectedWeekStart = week.weekStart }
                     }
                 } label: {
-                    Label("选择周", systemImage: "calendar")
+                    Label(language.text("选择周", "Choose week"), systemImage: "calendar")
                 }
                 Button { showingExport = true } label: {
-                    Label("导出 JSON", systemImage: "square.and.arrow.up")
+                    Label(language.text("导出 JSON", "Export JSON"), systemImage: "square.and.arrow.up")
                 }
             }
             .buttonStyle(.bordered)
@@ -91,7 +92,7 @@ struct WeekView: View {
                         selectedDay = day.date
                     } label: {
                         VStack(spacing: 4) {
-                            Text(["周一", "周二", "周三", "周四", "周五", "周六", "周日"][index])
+                            Text(language.weekdays[index])
                                 .font(.caption)
                             Text(String(day.date.suffix(2)))
                                 .font(.headline.monospacedDigit())
@@ -120,13 +121,13 @@ struct WeekView: View {
                 Button {
                     editor = EditorRoute(week: plan.weekStart, day: day.date, index: nil, item: nil)
                 } label: {
-                    Label("添加事项", systemImage: "plus")
+                    Label(language.text("添加事项", "Add task"), systemImage: "plus")
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(NextBeatPalette.accent)
             }
             if day.items.isEmpty {
-                Text("这一天没有安排")
+                Text(language.text("这一天没有安排", "No tasks on this day"))
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(20)
@@ -144,18 +145,18 @@ struct WeekView: View {
                                 isPast: end.map { $0 <= now } ?? false)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityHint("双击编辑")
+                    .accessibilityHint(language.text("双击编辑", "Double-tap to edit"))
                     Button(role: .destructive) {
                         do { try model.deleteItem(week: plan.weekStart, day: day.date, index: index) }
-                        catch { actionError = error.localizedDescription }
+                        catch { actionError = error }
                     } label: {
                         Image(systemName: "trash")
                             .frame(minWidth: 36, minHeight: 44)
                     }
-                    .accessibilityLabel("删除\(item.title)")
+                    .accessibilityLabel(language.text("删除\(item.title)", "Delete \(item.title)"))
                 }
             }
-            Text("轻点事项可修改；删除后会立即更新桌面小组件。")
+            Text(language.text("轻点事项可修改；删除后会立即更新桌面小组件。", "Tap a task to edit it. Changes request a widget refresh."))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
@@ -172,6 +173,7 @@ struct WeekView: View {
 }
 
 struct TaskEditorView: View {
+    @Environment(\.nextBeatLanguage) private var language
     @Environment(\.dismiss) private var dismiss
     let day: String
     let save: (ScheduleItem) throws -> Void
@@ -179,7 +181,7 @@ struct TaskEditorView: View {
     @State private var tip: String
     @State private var start: String
     @State private var end: String
-    @State private var error: String?
+    @State private var error: Error?
 
     init(item: ScheduleItem?, day: String, save: @escaping (ScheduleItem) throws -> Void) {
         self.day = day
@@ -193,36 +195,36 @@ struct TaskEditorView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("\(day) · 事项") {
-                    TextField("标题", text: $title, axis: .vertical)
+                Section(language.text("\(day) · 事项", "\(day) · Task")) {
+                    TextField(language.text("标题", "Title"), text: $title, axis: .vertical)
                         .lineLimit(1...4)
-                    TextField("一句提示（可留空）", text: $tip, axis: .vertical)
+                    TextField(language.text("一句提示（可留空）", "A short reminder (optional)"), text: $tip, axis: .vertical)
                         .lineLimit(1...4)
                 }
-                Section("时间 · 所属计划时区") {
-                    TextField("开始 HH:mm", text: $start)
+                Section(language.text("时间 · 所属计划时区", "Time · plan’s time zone")) {
+                    TextField(language.text("开始 HH:mm", "Start HH:mm"), text: $start)
                         .keyboardType(.numbersAndPunctuation)
-                    TextField("结束 HH:mm", text: $end)
+                    TextField(language.text("结束 HH:mm", "End HH:mm"), text: $end)
                         .keyboardType(.numbersAndPunctuation)
-                    Text("结束可填 24:00，表示次日 00:00；其他跨午夜事项需要拆成两天。")
+                    Text(language.text("结束可填 24:00，表示次日 00:00；其他跨午夜事项需要拆成两天。", "Use 24:00 for the end of the day. Split other overnight tasks across two days."))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
                 if let error {
-                    Section { Text(error).foregroundStyle(.red) }
+                    Section { Text(error.localizedDescription(in: language)).foregroundStyle(.red) }
                 }
                 Section {
-                    Button("保存事项", action: commit)
+                    Button(language.text("保存事项", "Save task"), action: commit)
                         .frame(maxWidth: .infinity)
                         .fontWeight(.semibold)
                 }
             }
-            .navigationTitle("编辑事项")
+            .navigationTitle(language.text("编辑事项", "Edit task"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(language.text("取消", "Cancel")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("保存", action: commit)
+                    Button(language.text("保存", "Save"), action: commit)
                     .fontWeight(.semibold)
                 }
             }
@@ -234,15 +236,16 @@ struct TaskEditorView: View {
             try save(ScheduleItem(start: start, end: end, title: title, tip: tip))
             dismiss()
         } catch {
-            self.error = error.localizedDescription
+            self.error = error
         }
     }
 }
 
 struct ExportView: View {
+    @Environment(\.nextBeatLanguage) private var language
     @Environment(\.dismiss) private var dismiss
     let plan: WeekPlan
-    private var json: String { (try? PlanValidator.export(plan)) ?? "导出失败" }
+    private var json: String { (try? PlanValidator.export(plan)) ?? language.text("导出失败", "Export failed") }
 
     var body: some View {
         NavigationStack {
@@ -253,12 +256,12 @@ struct ExportView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding()
             }
-            .navigationTitle("导出 \(plan.weekStart)")
+            .navigationTitle(language.text("导出 \(plan.weekStart)", "Export \(plan.weekStart)"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) { Button("关闭") { dismiss() } }
+                ToolbarItem(placement: .topBarLeading) { Button(language.text("关闭", "Close")) { dismiss() } }
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button("复制") { UIPasteboard.general.string = json }
+                    Button(language.text("复制", "Copy")) { UIPasteboard.general.string = json }
                     ShareLink(item: json) { Image(systemName: "square.and.arrow.up") }
                 }
             }
@@ -269,4 +272,10 @@ struct ExportView: View {
 #Preview("周视图") {
     NavigationStack { WeekView() }
         .environmentObject(NextBeatModel(previewPlans: [PreviewFixtures.week]))
+}
+
+#Preview("English · week") {
+    NavigationStack { WeekView() }
+        .environmentObject(NextBeatModel(previewPlans: [PreviewFixtures.englishWeek]))
+        .environment(\.nextBeatLanguage, .english)
 }

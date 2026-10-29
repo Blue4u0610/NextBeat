@@ -9,8 +9,10 @@
 /* Begin PBXBuildFile section */
 		168F7DB830AF5A2B67ECDE8E /* PreviewFixtures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6941618E95383B5EBA914042 /* PreviewFixtures.swift */; };
 		194086F541FE1CA8FE5A3EE4 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E1902B83709A215032A0310 /* ContentView.swift */; };
+		23D01C60D4539DA85AFF67C2 /* AppLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 208F137869B4CDBB4ADBF5B7 /* AppLanguage.swift */; };
 		3052C3B1D39F4B6DDEBD8027 /* NextBeatWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = D12E91BED976DF77B7BCED9B /* NextBeatWidget.swift */; };
 		3F6100A4D2783DBDDA6CEF94 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = E097CF7C9F436CA7378877F7 /* Assets.xcassets */; };
+		4F3E2ED1EC6128EDF2CDDFDB /* AppLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 208F137869B4CDBB4ADBF5B7 /* AppLanguage.swift */; };
 		5392E1AAFDB6046D7280B139 /* ReflectionSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E10C54FEE1CE3AAC7F64199 /* ReflectionSettings.swift */; };
 		61B0670247520B6EAABB4CEF /* NextBeatApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B42D8BE5DA70FD2FF44BEED /* NextBeatApp.swift */; };
 		68940222AB1EBCA1BD608161 /* ReflectionSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C71839D0B6EB6173FB4FA0E5 /* ReflectionSettingsView.swift */; };
@@ -61,6 +63,7 @@
 
 /* Begin PBXFileReference section */
 		1D6BD5F5A7A882F6A46C4E7F /* ImportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportView.swift; sourceTree = "<group>"; };
+		208F137869B4CDBB4ADBF5B7 /* AppLanguage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLanguage.swift; sourceTree = "<group>"; };
 		27E67580C021A954DED36611 /* PlanStorage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanStorage.swift; sourceTree = "<group>"; };
 		2E1902B83709A215032A0310 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		3B42D8BE5DA70FD2FF44BEED /* NextBeatApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NextBeatApp.swift; sourceTree = "<group>"; };
@@ -103,6 +106,7 @@
 		36C4C6FF1386CE4198301419 /* Shared */ = {
 			isa = PBXGroup;
 			children = (
+				208F137869B4CDBB4ADBF5B7 /* AppLanguage.swift */,
 				FC329766BF2392EE41962518 /* PlanEngine.swift */,
 				93DC49DCA3A4022F70608D0C /* PlanModels.swift */,
 				27E67580C021A954DED36611 /* PlanStorage.swift */,
@@ -260,6 +264,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				23D01C60D4539DA85AFF67C2 /* AppLanguage.swift in Sources */,
 				3052C3B1D39F4B6DDEBD8027 /* NextBeatWidget.swift in Sources */,
 				8AA92000C6F10824FBA583CB /* PlanEngine.swift in Sources */,
 				775864032BA2B84517DBBBAB /* PlanModels.swift in Sources */,
@@ -273,6 +278,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				4F3E2ED1EC6128EDF2CDDFDB /* AppLanguage.swift in Sources */,
 				194086F541FE1CA8FE5A3EE4 /* ContentView.swift in Sources */,
 				AFA9E4C629D587C08CB7949A /* ImportView.swift in Sources */,
 				61B0670247520B6EAABB4CEF /* NextBeatApp.swift in Sources */,

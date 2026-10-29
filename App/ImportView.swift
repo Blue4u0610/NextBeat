@@ -2,10 +2,11 @@ import SwiftUI
 import UIKit
 
 struct ImportView: View {
+    @Environment(\.nextBeatLanguage) private var language
     @EnvironmentObject private var model: NextBeatModel
     @State private var json = ""
     @State private var candidate: WeekPlan?
-    @State private var issue: String?
+    @State private var issue: Error?
     @State private var saved = false
     @FocusState private var isEditingJSON: Bool
 
@@ -26,7 +27,7 @@ struct ImportView: View {
                 }
         }
         .background(Color(uiColor: .systemGroupedBackground))
-        .navigationTitle("导入计划")
+        .navigationTitle(language.text("导入计划", "Import plan"))
         #if DEBUG
         .onAppear {
             if let fixture = ProcessInfo.processInfo.environment["NEXTBEAT_UI_TEST_JSON"] {
@@ -43,9 +44,9 @@ struct ImportView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("粘贴一周计划")
+                    Text(language.text("粘贴一周计划", "Bring your week together"))
                         .font(.title2.bold())
-                    Text("复制完整的七天 JSON，先预览确认，或直接应用。")
+                    Text(language.text("复制完整的七天 JSON，先预览确认，或直接应用。", "Copy a full seven-day JSON plan. Preview it first, or apply it right away."))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -57,14 +58,14 @@ struct ImportView: View {
                     }
                     .controlSize(.large)
                     .tint(NextBeatPalette.accent)
-                    Text("直接应用也会完整验证；同一周的旧计划将被整周替换。")
+                    Text(language.text("直接应用也会完整验证；同一周的旧计划将被整周替换。", "Both options validate the whole plan. Applying replaces any saved plan for the same week."))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
                 if let issue {
-                    Label(issue, systemImage: "exclamationmark.triangle.fill")
+                    Label(issue.localizedDescription(in: language), systemImage: "exclamationmark.triangle.fill")
                         .font(.subheadline)
                         .foregroundStyle(.red)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -73,17 +74,17 @@ struct ImportView: View {
                         .accessibilityIdentifier("import-error")
                 }
                 if saved {
-                    Label("已保存；已请求桌面小组件刷新。", systemImage: "checkmark.circle.fill")
+                    Label(language.text("已保存；已请求桌面小组件刷新。", "Saved. Widget refresh requested."), systemImage: "checkmark.circle.fill")
                         .foregroundStyle(NextBeatPalette.accent)
                         .accessibilityIdentifier("import-success")
                 }
 
                 HStack {
-                    Text("计划内容")
+                    Text(language.text("计划内容", "Plan JSON"))
                         .font(.subheadline.weight(.semibold))
                     Spacer()
-                    Button("填入示例") {
-                        setJSON((try? PlanValidator.export(PreviewFixtures.week)) ?? "")
+                    Button(language.text("填入示例", "Use example")) {
+                        setJSON((try? PlanValidator.export(language == .english ? PreviewFixtures.englishWeek : PreviewFixtures.week)) ?? "")
                     }
                     .font(.subheadline)
                 }
@@ -93,12 +94,12 @@ struct ImportView: View {
                     .frame(height: 250)
                     .padding(7)
                     .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 15))
-                    .accessibilityLabel("周计划 JSON")
+                    .accessibilityLabel(language.text("周计划 JSON", "Weekly plan JSON"))
 
                 Button {
                     processJSON(.preview)
                 } label: {
-                    Label("验证并预览", systemImage: "checkmark.circle")
+                    Label(language.text("验证并预览", "Validate & preview"), systemImage: "checkmark.circle")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
@@ -118,24 +119,24 @@ struct ImportView: View {
         Button {
             paste(.preview)
         } label: {
-            Label("粘贴并预览", systemImage: "doc.text.magnifyingglass")
+            Label(language.text("粘贴并预览", "Paste & preview"), systemImage: "doc.text.magnifyingglass")
                 .font(.subheadline.weight(.semibold))
                 .fixedSize(horizontal: true, vertical: false)
                 .frame(maxWidth: .infinity)
         }
         .buttonStyle(.bordered)
-        .accessibilityHint("读取剪贴板并验证，预览后由你确认保存")
+        .accessibilityHint(language.text("读取剪贴板并验证，预览后由你确认保存", "Validate the clipboard contents and preview before saving"))
 
         Button {
             paste(.apply)
         } label: {
-            Label("粘贴并应用", systemImage: "checkmark.circle")
+            Label(language.text("粘贴并应用", "Paste & apply"), systemImage: "checkmark.circle")
                 .font(.subheadline.weight(.semibold))
                 .fixedSize(horizontal: true, vertical: false)
                 .frame(maxWidth: .infinity)
         }
         .buttonStyle(.borderedProminent)
-        .accessibilityHint("读取剪贴板，通过完整验证后立即保存并替换同一周的旧计划")
+        .accessibilityHint(language.text("读取剪贴板，通过完整验证后立即保存并替换同一周的旧计划", "Validate and save the clipboard contents, replacing the same week"))
     }
 
     private func resetFeedback() {
@@ -154,7 +155,7 @@ struct ImportView: View {
         resetFeedback()
         guard let pasted = UIPasteboard.general.string,
               !pasted.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            issue = "剪贴板中没有可读取的文本，未修改任何计划。请先复制完整的七天 JSON，或在输入框中长按粘贴。"
+            issue = PlanIssue(message: "剪贴板中没有可读取的文本，未修改任何计划。请先复制完整的七天 JSON，或在输入框中长按粘贴。", english: "No readable text in the clipboard. Your plans are unchanged. Copy a full seven-day JSON plan, or touch and hold in the editor to paste.")
             return
         }
         setJSON(pasted)
@@ -174,25 +175,25 @@ struct ImportView: View {
                 saved = true
             }
         } catch {
-            issue = error.localizedDescription
+            issue = error
         }
     }
 
     private func preview(_ plan: WeekPlan) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("预览 · \(plan.weekStart)")
+            Text(language.text("预览 · \(plan.weekStart)", "Preview · \(plan.weekStart)"))
                 .font(.headline)
-            Text("时区：\(plan.timezone)")
+            Text(language.text("时区：\(plan.timezone)", "Time zone: \(plan.timezone)"))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             if model.plans.contains(where: { $0.weekStart == plan.weekStart }) {
-                Text("保存后会整周替换此周的旧计划。")
+                Text(language.text("保存后会整周替换此周的旧计划。", "Saving replaces the entire saved plan for this week."))
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.orange)
             }
             ForEach(plan.days, id: \.date) { day in
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("\(day.date) · \(day.items.count) 项")
+                    Text(language.text("\(day.date) · \(day.items.count) 项", "\(day.date) · Tasks: \(day.items.count)"))
                         .font(.subheadline.weight(.semibold))
                     ForEach(day.items.indices, id: \.self) { index in
                         let item = day.items[index]
@@ -212,10 +213,10 @@ struct ImportView: View {
                     issue = nil
                     saved = true
                 } catch {
-                    issue = error.localizedDescription
+                    issue = error
                 }
             } label: {
-                Text("确认保存这一周")
+                Text(language.text("确认保存这一周", "Save this week"))
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
@@ -235,5 +236,12 @@ struct ImportView: View {
     NavigationStack { ImportView() }
         .environmentObject(NextBeatModel(previewPlans: []))
         .preferredColorScheme(.dark)
+        .environment(\.dynamicTypeSize, .accessibility1)
+}
+
+#Preview("English · import · large text") {
+    NavigationStack { ImportView() }
+        .environmentObject(NextBeatModel(previewPlans: []))
+        .environment(\.nextBeatLanguage, .english)
         .environment(\.dynamicTypeSize, .accessibility1)
 }

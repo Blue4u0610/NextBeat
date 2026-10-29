@@ -64,7 +64,7 @@ Browse any saved week by day. Add or remove tasks, change their titles and notes
 
 Add a short reflection above the timetable and a question or reminder below it. The two sections can be hidden independently, and the bottom section's heading is editable. The app supports dark mode and larger system text; compact widget cells truncate long titles to preserve the layout.
 
-**Interface language:** the app currently uses Simplified Chinese. This English README documents the same app; an English app interface is not yet included.
+**Interface language:** switch between Simplified Chinese and English in **Settings → 语言 / Language**. The choice is saved locally and shared with widgets. Task titles, reminders, and custom reflection text stay as written. iOS schedules widget refreshes.
 
 ## Installation
 

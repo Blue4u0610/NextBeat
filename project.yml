@@ -25,6 +25,7 @@ targets:
       path: App/Info.plist
       properties:
         CFBundleDisplayName: NextBeat
+        CFBundleLocalizations: [zh-Hans, en]
         NextBeatAppGroup: $(APP_GROUP_IDENTIFIER)
         LSRequiresIPhoneOS: true
         UILaunchScreen: {}
@@ -58,6 +59,7 @@ targets:
       path: Widget/Info.plist
       properties:
         CFBundleDisplayName: NextBeat Widget
+        CFBundleLocalizations: [zh-Hans, en]
         NextBeatAppGroup: $(APP_GROUP_IDENTIFIER)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension

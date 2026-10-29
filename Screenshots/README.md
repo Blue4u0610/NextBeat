@@ -7,3 +7,10 @@
 - `nextbeat-footer-title-setting.png`：App 设置页中可编辑的底部栏标题、文字及清空按钮。
 - `nextbeat-home-current.png`：App 首页当前事项、提醒与下一项。
 - `nextbeat-timetable-*.png`：早期课表排版迭代截图，保留作设计对照。
+
+2026-10-29 中英文切换版本（iPhone 17 Pro Max，iOS 27）：
+
+- `nextbeat-english-settings.png`：语言开关和英文设置；已有自定义文字保留原文。
+- `nextbeat-english-import.png`：英文导入页与两种粘贴操作。
+- `nextbeat-english-home.png`：英文首页；任务标题和提示语不会自动翻译。
+- `nextbeat-english-editor-validation.png`：英文编辑页，校验错误包含日期和任务序号。

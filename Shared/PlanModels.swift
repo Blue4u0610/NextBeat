@@ -25,6 +25,7 @@ struct WeekPlan: Codable, Equatable, Sendable {
 
 struct PlanIssue: LocalizedError, Equatable {
     let message: String
+    let english: String
     var errorDescription: String? { message }
 }
 
@@ -48,12 +49,13 @@ struct ClockTime: Equatable, Comparable {
 
 enum PlanValidator {
     static func decode(_ json: String) throws -> WeekPlan {
-        guard let data = json.data(using: .utf8) else { throw PlanIssue(message: "JSON 不是有效的 UTF-8 文本。") }
+        guard let data = json.data(using: .utf8) else { throw PlanIssue(message: "JSON 不是有效的 UTF-8 文本。", english: "JSON is not valid UTF-8 text.") }
         let plan: WeekPlan
         do {
             plan = try JSONDecoder().decode(WeekPlan.self, from: data)
         } catch {
-            throw PlanIssue(message: describeDecodingError(error, json: data))
+            throw PlanIssue(message: describeDecodingError(error, json: data, language: .chinese),
+                            english: describeDecodingError(error, json: data, language: .english))
         }
         try validate(plan)
         return plan
@@ -61,54 +63,55 @@ enum PlanValidator {
 
     static func validate(_ plan: WeekPlan) throws {
         guard let timezone = TimeZone(identifier: plan.timezone) else {
-            throw PlanIssue(message: "timezone“\(plan.timezone)”不是有效的 IANA 时区。")
+            throw PlanIssue(message: "timezone“\(plan.timezone)”不是有效的 IANA 时区。", english: "timezone “\(plan.timezone)” is not a valid IANA time zone.")
         }
         let calendar = calendar(for: timezone)
         guard let monday = parseDate(plan.weekStart, calendar: calendar),
               calendar.component(.weekday, from: monday) == 2 else {
-            throw PlanIssue(message: "week_start 必须是格式为 YYYY-MM-DD 的周一日期。")
+            throw PlanIssue(message: "week_start 必须是格式为 YYYY-MM-DD 的周一日期。", english: "week_start must be a Monday in YYYY-MM-DD format.")
         }
         guard plan.days.count == 7 else {
-            throw PlanIssue(message: "\(plan.weekStart) 这一周必须恰好包含周一至周日连续 7 个 days；当前有 \(plan.days.count) 个。")
+            throw PlanIssue(message: "\(plan.weekStart) 这一周必须恰好包含周一至周日连续 7 个 days；当前有 \(plan.days.count) 个。", english: "The week of \(plan.weekStart) must contain exactly 7 consecutive days, Monday through Sunday; found \(plan.days.count).")
         }
         for offset in 0..<7 {
             let expectedDate = calendar.date(byAdding: .day, value: offset, to: monday)!
             let expected = dateString(expectedDate, calendar: calendar)
             let day = plan.days[offset]
             guard day.date == expected else {
-                throw PlanIssue(message: "第 \(offset + 1) 天应为 \(expected)，实际为“\(day.date)”。days 必须按日期连续排列。")
+                throw PlanIssue(message: "第 \(offset + 1) 天应为 \(expected)，实际为“\(day.date)”。days 必须按日期连续排列。", english: "Day \(offset + 1) must be \(expected), but is “\(day.date)”. List all days in consecutive date order.")
             }
             var previousEnd = -1
             var previousStart = -1
             for (index, item) in day.items.enumerated() {
                 let label = "\(day.date) 第 \(index + 1) 项“\(item.title.isEmpty ? "未命名" : item.title)”"
+                let englishLabel = "\(day.date), task \(index + 1) “\(item.title.isEmpty ? "Untitled" : item.title)”"
                 guard !item.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                    throw PlanIssue(message: "\(label)：标题不能为空。")
+                    throw PlanIssue(message: "\(label)：标题不能为空。", english: "\(englishLabel): title must not be empty.")
                 }
                 guard let start = ClockTime(item.start) else {
-                    throw PlanIssue(message: "\(label)：start“\(item.start)”无效，应为 00:00–23:59。")
+                    throw PlanIssue(message: "\(label)：start“\(item.start)”无效，应为 00:00–23:59。", english: "\(englishLabel): start “\(item.start)” is invalid. Use 00:00–23:59.")
                 }
                 guard let end = ClockTime(item.end, allowsDayEnd: true) else {
-                    throw PlanIssue(message: "\(label)：end“\(item.end)”无效，应为 00:00–24:00，且 24:00 只能表示当天结束。")
+                    throw PlanIssue(message: "\(label)：end“\(item.end)”无效，应为 00:00–24:00，且 24:00 只能表示当天结束。", english: "\(englishLabel): end “\(item.end)” is invalid. Use 00:00–23:59, or 24:00 for the end of the day.")
                 }
                 guard end > start else {
-                    throw PlanIssue(message: "\(label)：结束时间必须晚于开始时间；跨午夜事项请拆成两天，或用 24:00 作为当日结束。")
+                    throw PlanIssue(message: "\(label)：结束时间必须晚于开始时间；跨午夜事项请拆成两天，或用 24:00 作为当日结束。", english: "\(englishLabel): end must be later than start. Split overnight tasks across two days, or use 24:00 for the end of this day.")
                 }
                 guard start.minutes >= previousStart else {
-                    throw PlanIssue(message: "\(label)：事项未按开始时间排序。")
+                    throw PlanIssue(message: "\(label)：事项未按开始时间排序。", english: "\(englishLabel): tasks must be ordered by start time.")
                 }
                 guard start.minutes >= previousEnd else {
-                    throw PlanIssue(message: "\(label)：与上一项重叠。")
+                    throw PlanIssue(message: "\(label)：与上一项重叠。", english: "\(englishLabel): overlaps the previous task.")
                 }
                 if isAmbiguousLocalTime(day: expectedDate, time: start, calendar: calendar) {
-                    throw PlanIssue(message: "\(label)：start“\(item.start)”在当地时区 \(plan.timezone) 因夏令时回拨重复出现两次，无法确定是哪一次。")
+                    throw PlanIssue(message: "\(label)：start“\(item.start)”在当地时区 \(plan.timezone) 因夏令时回拨重复出现两次，无法确定是哪一次。", english: "\(englishLabel): start “\(item.start)” occurs twice in \(plan.timezone) when daylight saving time ends. Choose an unambiguous time.")
                 }
                 if isAmbiguousLocalTime(day: expectedDate, time: end, calendar: calendar) {
-                    throw PlanIssue(message: "\(label)：end“\(item.end)”在当地时区 \(plan.timezone) 因夏令时回拨重复出现两次，无法确定是哪一次。")
+                    throw PlanIssue(message: "\(label)：end“\(item.end)”在当地时区 \(plan.timezone) 因夏令时回拨重复出现两次，无法确定是哪一次。", english: "\(englishLabel): end “\(item.end)” occurs twice in \(plan.timezone) when daylight saving time ends. Choose an unambiguous time.")
                 }
                 guard makeDate(day: expectedDate, time: start, calendar: calendar) != nil,
                       makeDate(day: expectedDate, time: end, calendar: calendar) != nil else {
-                    throw PlanIssue(message: "\(label)：当地时区 \(plan.timezone) 在该日期不存在此时间（夏令时跳时）。")
+                    throw PlanIssue(message: "\(label)：当地时区 \(plan.timezone) 在该日期不存在此时间（夏令时跳时）。", english: "\(englishLabel): this local time does not exist in \(plan.timezone) on this date because the clocks move forward.")
                 }
                 previousStart = start.minutes
                 previousEnd = end.minutes
@@ -183,18 +186,18 @@ enum PlanValidator {
             && dateString(last, calendar: calendar) == expected
     }
 
-    private static func describeDecodingError(_ error: Error, json: Data) -> String {
+    private static func describeDecodingError(_ error: Error, json: Data, language: AppLanguage) -> String {
         var path: [CodingKey] = []
-        var detail = "JSON 结构有误"
+        var detail = language.text("JSON 结构有误", "Invalid JSON structure")
         switch error {
         case let DecodingError.keyNotFound(key, context):
             path = context.codingPath + [key]
-            detail = "缺少字段"
+            detail = language.text("缺少字段", "Missing field")
         case let DecodingError.typeMismatch(_, context), let DecodingError.valueNotFound(_, context), let DecodingError.dataCorrupted(context):
             path = context.codingPath
             detail = context.debugDescription
         default:
-            return "JSON 语法错误：\(error.localizedDescription)"
+            return language.text("JSON 语法错误：\(error.localizedDescription)", "Invalid JSON syntax: \(error.localizedDescription)")
         }
         let location = path.map { key in key.intValue.map { "[\($0)]" } ?? ".\(key.stringValue)" }.joined()
         var hint = ""
@@ -203,14 +206,16 @@ enum PlanValidator {
            let dayIndex = path.first(where: { $0.intValue != nil })?.intValue,
            days.indices.contains(dayIndex) {
             let day = days[dayIndex]
-            hint = "（\(day["date"] as? String ?? "第 \(dayIndex + 1) 天")"
+            hint = " (\(day["date"] as? String ?? language.text("第 \(dayIndex + 1) 天", "day \(dayIndex + 1)"))"
             if let items = day["items"] as? [[String: Any]],
                let itemIndex = path.dropFirst(2).first(where: { $0.intValue != nil })?.intValue,
                items.indices.contains(itemIndex) {
-                hint += " 第 \(itemIndex + 1) 项“\(items[itemIndex]["title"] as? String ?? "未命名")”"
+                let title = items[itemIndex]["title"] as? String ?? language.text("未命名", "Untitled")
+                hint += language.text(" 第 \(itemIndex + 1) 项“\(title)”", ", task \(itemIndex + 1) “\(title)”")
             }
-            hint += "）"
+            hint += ")"
         }
-        return "JSON \(location.isEmpty ? "根节点" : location)\(hint)：\(detail)。"
+        let node = location.isEmpty ? language.text("根节点", "root") : location
+        return language.text("JSON \(node)\(hint)：\(detail)。", "JSON \(node)\(hint): \(detail).")
     }
 }

@@ -7,15 +7,19 @@ struct NextBeatEntry: TimelineEntry {
     let week: WeekPlan?
     let reflection: ReflectionSettings
     let error: String?
+    var language: AppLanguage = .chinese
 }
 
 struct NextBeatProvider: TimelineProvider {
     func placeholder(in context: Context) -> NextBeatEntry {
-        NextBeatEntry(date: PreviewFixtures.time(9, 45, day: 7),
-                     snapshot: PlanEngine.snapshot(for: PreviewFixtures.denseWeek, at: PreviewFixtures.time(9, 45, day: 7)),
-                     week: PreviewFixtures.denseWeek,
-                     reflection: .defaultValue,
-                     error: nil)
+        // Placeholder data is illustrative; real snapshots report shared-storage failures.
+        let language = (try? LanguageRepository.appGroup().load()) ?? .chinese
+        let week = language == .english ? PreviewFixtures.englishDenseWeek : PreviewFixtures.denseWeek
+        return NextBeatEntry(date: PreviewFixtures.time(9, 45, day: 7),
+                             snapshot: PlanEngine.snapshot(for: week, at: PreviewFixtures.time(9, 45, day: 7)),
+                             week: week,
+                             reflection: language == .english ? .englishDefault : .defaultValue,
+                             error: nil, language: language)
     }
 
     func getSnapshot(in context: Context, completion: @escaping (NextBeatEntry) -> Void) {
@@ -28,7 +32,9 @@ struct NextBeatProvider: TimelineProvider {
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<NextBeatEntry>) -> Void) {
         let now = Date.now
+        var language: AppLanguage = .chinese
         do {
+            language = try LanguageRepository.appGroup().load()
             let plans = try PlanRepository.appGroup().load()
             let reflection = try ReflectionRepository.appGroup().load()
             // WidgetKit archives the entire seven-column view for every entry. A full
@@ -50,33 +56,36 @@ struct NextBeatProvider: TimelineProvider {
                               snapshot: PlanEngine.snapshot(in: plans, at: date),
                               week: PlanEngine.activePlan(in: plans, at: date),
                               reflection: reflection,
-                              error: nil)
+                              error: nil, language: language)
             }
             // WidgetKit chooses when to display entries. Reload requests after edits may also be deferred by iOS.
             completion(Timeline(entries: entries, policy: .after(refresh)))
         } catch {
             completion(Timeline(entries: [NextBeatEntry(date: now, snapshot: .noPlan, week: nil,
-                                                        reflection: .defaultValue, error: error.localizedDescription)],
+                                                        reflection: .defaultValue, error: error.localizedDescription(in: language), language: language)],
                                 policy: .after(now.addingTimeInterval(15 * 60))))
         }
     }
 
     private func entry(at date: Date) -> NextBeatEntry {
+        var language: AppLanguage = .chinese
         do {
+            language = try LanguageRepository.appGroup().load()
             let plans = try PlanRepository.appGroup().load()
             let reflection = try ReflectionRepository.appGroup().load()
             return NextBeatEntry(date: date, snapshot: PlanEngine.snapshot(in: plans, at: date),
                                  week: PlanEngine.activePlan(in: plans, at: date),
-                                 reflection: reflection, error: nil)
+                                 reflection: reflection, error: nil, language: language)
         } catch {
             return NextBeatEntry(date: date, snapshot: .noPlan, week: nil,
-                                 reflection: .defaultValue, error: error.localizedDescription)
+                                 reflection: .defaultValue, error: error.localizedDescription(in: language), language: language)
         }
     }
 }
 
 struct NextBeatWidgetEntryView: View {
     let entry: NextBeatEntry
+    private var language: AppLanguage { entry.language }
     var familyOverride: WidgetFamily? = nil
     @Environment(\.widgetFamily) private var environmentFamily
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -139,9 +148,9 @@ struct NextBeatWidgetEntryView: View {
     private func weekMonth(_ week: WeekPlan) -> String {
         guard let first = dateParts(week.weekStart), let last = dateParts(week.days[6].date) else { return "" }
         if first.year == last.year && first.month == last.month {
-            return "\(first.month)月"
+            return language.month(first.month)
         }
-        return "\(first.month)月 / \(last.month)月"
+        return "\(language.month(first.month)) / \(language.month(last.month))"
     }
 
     var body: some View {
@@ -157,6 +166,7 @@ struct NextBeatWidgetEntryView: View {
                 mediumView
             }
         }
+        .environment(\.locale, language.locale)
         .containerBackground(for: .widget) { paper }
         .widgetURL(URL(string: "nextbeat://home"))
     }
@@ -216,7 +226,7 @@ struct NextBeatWidgetEntryView: View {
 
                 if let error = entry.error {
                     Spacer(minLength: 8)
-                    Label("共享数据配置错误", systemImage: "exclamationmark.triangle.fill")
+                    Label(language.text("共享数据配置错误", "Shared data unavailable"), systemImage: "exclamationmark.triangle.fill")
                         .font(.headline)
                         .foregroundStyle(accent)
                     Text(error)
@@ -233,10 +243,10 @@ struct NextBeatWidgetEntryView: View {
                         Image(systemName: "calendar.badge.plus")
                             .font(.title2)
                             .foregroundStyle(accent)
-                        Text("本周没有计划")
+                        Text(language.text("本周没有计划", "No plan this week"))
                             .font(.headline)
                             .foregroundStyle(ink)
-                        Text("轻点打开 App，导入完整七天日程。")
+                        Text(language.text("轻点打开 App，导入完整七天日程。", "Tap to open NextBeat and import a seven-day plan."))
                             .font(.caption)
                             .foregroundStyle(mutedInk)
                     }
@@ -269,7 +279,7 @@ struct NextBeatWidgetEntryView: View {
         .background(surface, in: RoundedRectangle(cornerRadius: 12))
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(rule, lineWidth: 0.5))
-        .accessibilityLabel("七天课表，按每一天的开始时间顺序排列")
+        .accessibilityLabel(language.text("七天课表，按每一天的开始时间顺序排列", "Seven-day timetable, ordered by start time within each day"))
     }
 
     private func timetableColumn(_ day: PlanDay, index: Int, slots: Int, cellHeight: CGFloat, headerHeight: CGFloat) -> some View {
@@ -278,7 +288,7 @@ struct NextBeatWidgetEntryView: View {
         let capacity = hasOverflow ? max(1, slots - 1) : slots
         let indices = portraitItemIndices(in: day, limit: capacity)
         let hiddenCount = day.items.count - indices.count
-        let weekdays = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
+        let weekdays = language.weekdays
         let dayNumber = dateParts(day.date)?.day ?? index + 1
 
         return VStack(spacing: 0) {
@@ -288,7 +298,7 @@ struct NextBeatWidgetEntryView: View {
                     .foregroundStyle(isToday ? accent : mutedInk)
                     .frame(height: min(14, max(11, scaledDayNumber + 2)))
                 Text(weekdays[index])
-                    .font(.system(size: min(scaledWeekday, 15), weight: .semibold))
+                    .font(.system(size: min(scaledWeekday, language == .english ? 12 : 15), weight: .semibold))
                     .foregroundStyle(isToday ? surface : ink)
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
@@ -317,13 +327,13 @@ struct NextBeatWidgetEntryView: View {
                         VStack(spacing: 0) {
                             Text("+\(hiddenCount)")
                                 .font(.system(size: min(scaledGridTitle, 17), weight: .semibold, design: .rounded))
-                            Text("更多")
+                            Text(language.text("更多", "more"))
                                 .font(.system(size: min(scaledGridTime, 14)))
                         }
                         .foregroundStyle(mutedInk)
                         .frame(height: cellHeight)
                         .frame(maxWidth: .infinity)
-                        .accessibilityLabel("\(day.date) 还有 \(hiddenCount) 项未显示")
+                        .accessibilityLabel(language.text("\(day.date) 还有 \(hiddenCount) 项未显示", "\(day.date), \(hiddenCount) more tasks not shown"))
                     } else {
                         Color.clear.frame(height: cellHeight)
                     }
@@ -387,7 +397,7 @@ struct NextBeatWidgetEntryView: View {
             }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(day.date) \(item.start) 至 \(item.end) \(item.title)\(selected ? entry.snapshot.phase == .current ? "，正在进行" : "，下一项" : "")")
+        .accessibilityLabel(language.text("\(day.date) \(item.start) 至 \(item.end) \(item.title)", "\(day.date), \(item.start) to \(item.end), \(item.title)") + (selected ? language.text("，", ", ") + (entry.snapshot.phase == .current ? language.text("正在进行", "Now") : language.text("下一项", "Up next")) : ""))
     }
 
     private func portraitItemIndices(in day: PlanDay, limit: Int) -> [Int] {
@@ -402,11 +412,11 @@ struct NextBeatWidgetEntryView: View {
 
     private func portraitFocusPanel(height: CGFloat) -> some View {
         let heading: String = switch entry.snapshot.phase {
-        case .current: "正在进行"
-        case .gap: "下一项"
-        case .done: "今日已完成"
-        case .emptyDay: "今天没有安排"
-        default: "本周没有计划"
+        case .current: language.text("正在进行", "Now")
+        case .gap: language.text("下一项", "Up next")
+        case .done: language.text("今日已完成", "Done for today")
+        case .emptyDay: language.text("今天没有安排", "A day to yourself")
+        default: language.text("本周没有计划", "No plan this week")
         }
         let footerInk = Color(red: 0.98, green: 0.96, blue: 0.93)
         let footerAccent = entry.snapshot.phase == .gap
@@ -432,12 +442,12 @@ struct NextBeatWidgetEntryView: View {
                     .lineLimit(2)
                     .minimumScaleFactor(0.82)
                 Rectangle().fill(footerInk.opacity(0.2)).frame(height: 0.5)
-                Text(task.item.tip.isEmpty ? "未设置提醒语" : task.item.tip)
+                Text(task.item.tip.isEmpty ? language.text("未设置提醒语", "No reminder set") : task.item.tip)
                     .font(.caption)
                     .foregroundStyle(footerInk.opacity(task.item.tip.isEmpty ? 0.6 : 0.9))
                     .lineLimit(2)
             } else {
-                Text(entry.snapshot.phase == .done ? "今天的事项都已结束。" : "轻点打开 App 查看完整计划。")
+                Text(entry.snapshot.phase == .done ? language.text("今天的事项都已结束。", "Today’s scheduled tasks have ended.") : language.text("轻点打开 App 查看完整计划。", "Tap to see your full plan."))
                     .font(.caption)
                     .foregroundStyle(footerInk.opacity(0.85))
             }
@@ -495,7 +505,7 @@ struct NextBeatWidgetEntryView: View {
                 }
 
                 HStack(alignment: .firstTextBaseline) {
-                    Text("一周节奏")
+                    Text(language.text("一周节奏", "Your week"))
                         .font(expanded ? .title3.bold() : .subheadline.bold())
                     Spacer(minLength: 4)
                     if let week = entry.week {
@@ -512,7 +522,7 @@ struct NextBeatWidgetEntryView: View {
 
                 if let error = entry.error {
                     Spacer(minLength: 12)
-                    Label("共享数据配置错误", systemImage: "exclamationmark.triangle.fill")
+                    Label(language.text("共享数据配置错误", "Shared data unavailable"), systemImage: "exclamationmark.triangle.fill")
                         .font(.headline)
                         .foregroundStyle(.red)
                     Text(error)
@@ -533,9 +543,9 @@ struct NextBeatWidgetEntryView: View {
                         Image(systemName: "calendar.badge.plus")
                             .font(.title2)
                             .foregroundStyle(accent)
-                        Text("本周没有计划")
+                        Text(language.text("本周没有计划", "No plan this week"))
                             .font(.headline)
-                        Text("轻点打开 App，导入从周一到周日的计划。")
+                        Text(language.text("轻点打开 App，导入从周一到周日的计划。", "Tap to import a Monday-to-Sunday plan."))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -555,7 +565,7 @@ struct NextBeatWidgetEntryView: View {
 
         return HStack(alignment: .center, spacing: expanded ? 9 : 6) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(["周一", "周二", "周三", "周四", "周五", "周六", "周日"][index])
+                Text(language.weekdays[index])
                     .font(.caption2.weight(isToday ? .bold : .medium))
                 if expanded {
                     Text(String(day.date.suffix(2)))
@@ -564,14 +574,14 @@ struct NextBeatWidgetEntryView: View {
                 }
             }
             .foregroundStyle(isToday ? accent : .primary)
-            .frame(width: expanded ? 33 : 27, alignment: .leading)
+            .frame(width: language == .english ? 33 : (expanded ? 33 : 27), alignment: .leading)
 
             RoundedRectangle(cornerRadius: 2)
                 .fill(isToday ? accent : Color.primary.opacity(0.12))
                 .frame(width: isToday ? 3 : 2)
 
             if day.items.isEmpty {
-                Text("无安排")
+                Text(language.text("无安排", "Free day"))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -634,8 +644,8 @@ struct NextBeatWidgetEntryView: View {
                 HStack(spacing: 5) {
                     Image(systemName: entry.snapshot.phase == .current ? "bolt.fill" : "forward.fill")
                     Text(entry.snapshot.phase == .current
-                         ? "正在进行 · \(task.item.start)—\(task.item.end)"
-                         : "下一项 · \(task.item.start)—\(task.item.end)")
+                         ? language.text("正在进行 · \(task.item.start)—\(task.item.end)", "Now · \(task.item.start)—\(task.item.end)")
+                         : language.text("下一项 · \(task.item.start)—\(task.item.end)", "Next · \(task.item.start)—\(task.item.end)"))
                 }
                 .font(.caption2.monospacedDigit().weight(.bold))
                 .foregroundStyle(accent)
@@ -644,19 +654,19 @@ struct NextBeatWidgetEntryView: View {
                     .lineLimit(expanded ? 2 : 1)
                     .minimumScaleFactor(0.85)
                 if expanded { Divider() }
-                Text(task.item.tip.isEmpty ? "这项没有设置提醒语" : task.item.tip)
+                Text(task.item.tip.isEmpty ? language.text("这项没有设置提醒语", "No reminder set") : task.item.tip)
                     .font(expanded ? .subheadline : .caption2)
                     .foregroundStyle(task.item.tip.isEmpty ? Color.secondary : Color.primary)
                     .lineLimit(expanded ? 2 : 1)
             } else {
                 let message: String = switch entry.snapshot.phase {
-                case .done: "今日已完成"
-                case .emptyDay: "今天没有安排"
-                default: "本周没有计划"
+                case .done: language.text("今日已完成", "Done for today")
+                case .emptyDay: language.text("今天没有安排", "A day to yourself")
+                default: language.text("本周没有计划", "No plan this week")
                 }
                 Text(message)
                     .font(expanded ? .headline : .subheadline.bold())
-                Text(entry.snapshot.phase == .done ? "今天的任务都已结束。" : "轻点打开 App 查看或调整计划。")
+                Text(entry.snapshot.phase == .done ? language.text("今天的任务都已结束。", "Today’s scheduled tasks have ended.") : language.text("轻点打开 App 查看或调整计划。", "Tap to view or edit your plan."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -681,7 +691,7 @@ struct NextBeatWidgetEntryView: View {
                 }
             }
             if let error = entry.error {
-                Text("共享数据配置错误")
+                Text(language.text("共享数据配置错误", "Shared data unavailable"))
                     .font(.headline)
                     .foregroundStyle(.red)
                 Text(error)
@@ -702,10 +712,10 @@ struct NextBeatWidgetEntryView: View {
                 .tracking(1)
                 .foregroundStyle(accent)
             if entry.error != nil {
-                Text("共享数据错误")
+                Text(language.text("共享数据错误", "Shared data error"))
                     .font(.headline)
                     .foregroundStyle(.red)
-                Text("轻点打开 App 查看配置")
+                Text(language.text("轻点打开 App 查看配置", "Open NextBeat to check settings"))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             } else {
@@ -721,7 +731,7 @@ struct NextBeatWidgetEntryView: View {
         switch entry.snapshot.phase {
         case .current:
             if let current = entry.snapshot.current {
-                Text("正在进行 · \(current.item.start)—\(current.item.end)")
+                Text(language.text("正在进行 · \(current.item.start)—\(current.item.end)", "Now · \(current.item.start)—\(current.item.end)"))
                     .font(.caption2.monospacedDigit().weight(.semibold))
                     .foregroundStyle(accent)
                     .lineLimit(1)
@@ -737,19 +747,19 @@ struct NextBeatWidgetEntryView: View {
                         .lineLimit(1)
                 }
                 if let next = entry.snapshot.next {
-                    Text("下一项  \(next.item.start)—\(next.item.end)  \(next.item.title)")
+                    Text(language.text("下一项  \(next.item.start)—\(next.item.end)  \(next.item.title)", "Next  \(next.item.start)—\(next.item.end)  \(next.item.title)"))
                         .font(isSmall ? .caption2.monospacedDigit() : .caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                         .lineLimit(isSmall ? 2 : 1)
                 } else if !isSmall {
-                    Text("今天没有下一项")
+                    Text(language.text("今天没有下一项", "No more tasks today"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
             }
         case .gap:
             if let next = entry.snapshot.next {
-                Text("当前空档 · \(next.item.start)—\(next.item.end)")
+                Text(language.text("当前空档 · \(next.item.start)—\(next.item.end)", "Next · \(next.item.start)—\(next.item.end)"))
                     .font(.caption2.monospacedDigit().weight(.semibold))
                     .foregroundStyle(accent)
                     .lineLimit(1)
@@ -765,21 +775,21 @@ struct NextBeatWidgetEntryView: View {
                 }
             }
         case .done:
-            Text("今日已完成")
+            Text(language.text("今日已完成", "Done for today"))
                 .font(isSmall ? .headline : .title3.bold())
-            Text("今天的安排已结束")
+            Text(language.text("今天的安排已结束", "Your schedule has ended"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
         case .emptyDay:
-            Text("今天没有安排")
+            Text(language.text("今天没有安排", "A day to yourself"))
                 .font(isSmall ? .headline : .title3.bold())
-            Text("享受这一天")
+            Text(language.text("享受这一天", "Enjoy your day"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
         case .noPlan:
-            Text("本周没有计划")
+            Text(language.text("本周没有计划", "No plan this week"))
                 .font(isSmall ? .headline : .title3.bold())
-            Text("轻点打开 App 导入七天日程")
+            Text(language.text("轻点打开 App 导入七天日程", "Tap to import a seven-day plan"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(2)
@@ -789,6 +799,7 @@ struct NextBeatWidgetEntryView: View {
 
 struct NextBeatWidget: Widget {
     let kind = "NextBeatWidget"
+    private var language: AppLanguage { (try? LanguageRepository.appGroup().load()) ?? .chinese }
 
     private var families: [WidgetFamily] {
         var result: [WidgetFamily] = [.systemSmall, .systemMedium, .systemLarge]
@@ -800,8 +811,8 @@ struct NextBeatWidget: Widget {
         StaticConfiguration(kind: kind, provider: NextBeatProvider()) { entry in
             NextBeatWidgetEntryView(entry: entry)
         }
-        .configurationDisplayName("NextBeat 日程")
-        .description("查看七天计划、当前事项与提醒语。")
+        .configurationDisplayName(language.text("NextBeat 日程", "NextBeat Schedule"))
+        .description(language.text("查看七天计划、当前事项与提醒语。", "Your weekly plan, current task, and reminders."))
         .supportedFamilies(families)
     }
 }
@@ -813,13 +824,14 @@ struct NextBeatWidgetBundle: WidgetBundle {
 
 private func previewEntry(_ hour: Int, _ minute: Int, day: Int = 5,
                           plans: [WeekPlan] = [PreviewFixtures.week],
-                          reflection: ReflectionSettings = .defaultValue) -> NextBeatEntry {
+                          reflection: ReflectionSettings = .defaultValue,
+                          language: AppLanguage = .chinese) -> NextBeatEntry {
     let date = PreviewFixtures.time(hour, minute, day: day)
     return NextBeatEntry(date: date,
                          snapshot: PlanEngine.snapshot(in: plans, at: date),
                          week: PlanEngine.activePlan(in: plans, at: date),
                          reflection: reflection,
-                         error: nil)
+                         error: nil, language: language)
 }
 
 #Preview("中号 · 时间切换", as: .systemMedium, widget: {
@@ -925,4 +937,31 @@ private func previewEntry(_ hour: Int, _ minute: Int, day: Int = 5,
         )
         .frame(width: 350, height: 565)
     }
+}
+
+#Preview("English · weekly timetable") {
+    if #available(iOS 27.0, *) {
+        NextBeatWidgetEntryView(
+            entry: previewEntry(9, 45, day: 7, plans: [PreviewFixtures.englishDenseWeek],
+                                reflection: .englishDefault, language: .english),
+            familyOverride: .systemExtraLargePortrait
+        )
+        .frame(width: 350, height: 565)
+    }
+}
+
+#Preview("English · current, gap, done, empty", as: .systemMedium, widget: {
+    NextBeatWidget()
+}, timeline: {
+    previewEntry(9, 30, plans: [PreviewFixtures.englishWeek], language: .english)
+    previewEntry(10, 45, plans: [PreviewFixtures.englishWeek], language: .english)
+    previewEntry(18, 0, plans: [PreviewFixtures.englishWeek], language: .english)
+    previewEntry(9, 0, plans: [], language: .english)
+})
+
+#Preview("English · small · dark") {
+    NextBeatWidgetEntryView(entry: previewEntry(9, 30, plans: [PreviewFixtures.englishWeek], language: .english),
+                           familyOverride: .systemSmall)
+        .frame(width: 170, height: 170)
+        .preferredColorScheme(.dark)
 }

@@ -42,6 +42,30 @@ enum PreviewFixtures {
                         })
     }()
 
+    static let englishWeek: WeekPlan = {
+        var plan = week
+        plan.days[0].items = [
+            ScheduleItem(start: "09:00", end: "10:30", title: "Financial research", tip: "Connect today’s market opening to your notes"),
+            ScheduleItem(start: "11:00", end: "12:00", title: "Review this week’s research notes and assumptions", tip: "Start with key numbers, then write three conclusions"),
+            ScheduleItem(start: "14:00", end: "15:00", title: "Walk", tip: "Give your eyes a break")
+        ]
+        plan.days[1].items = [ScheduleItem(start: "08:30", end: "09:15", title: "Reading", tip: "Write down one question to explore")]
+        return plan
+    }()
+
+    static let englishDenseWeek: WeekPlan = {
+        var plan = denseWeek
+        let titles = ["Wake up", "Breakfast", "Read", "Focus", "Connect", "Review",
+                      "Build", "Walk", "Research notes and assumptions", "Wind down"]
+        for day in plan.days.indices {
+            for item in plan.days[day].items.indices {
+                plan.days[day].items[item].title = titles[item]
+                plan.days[day].items[item].tip = item == 3 ? "Start with what matters most" : "Keep your rhythm"
+            }
+        }
+        return plan
+    }()
+
     static func time(_ hour: Int, _ minute: Int, day: Int = 5) -> Date {
         let calendar = PlanValidator.calendar(for: TimeZone(identifier: "America/New_York")!)
         return calendar.date(from: DateComponents(timeZone: calendar.timeZone, year: 2026, month: 10, day: day, hour: hour, minute: minute))!

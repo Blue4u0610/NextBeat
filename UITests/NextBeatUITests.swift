@@ -1,6 +1,66 @@
 import XCTest
 
 final class NextBeatUITests: XCTestCase {
+    func testLanguageSwitchPersistsAndPreservesPlans() {
+        let app = XCUIApplication()
+        launchImport(app, clipboard: importJSON(title: "我的计划 · Reading"))
+        app.buttons["粘贴并应用"].tap()
+        XCTAssertTrue(app.staticTexts["import-success"].waitForExistence(timeout: 10))
+        app.tabBars.buttons["设置"].tap()
+        let originalHeading = app.textFields["底部栏标题"].value as? String
+        app.segmentedControls["language-picker"].buttons["English"].tap()
+        XCTAssertTrue(app.tabBars.buttons["Today"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.textFields["Closing heading"].value as? String, originalHeading)
+        recordScreen(app, name: "English settings")
+
+        app.tabBars.buttons["Import"].tap()
+        XCTAssertTrue(app.buttons["Paste & preview"].exists)
+        XCTAssertTrue(app.buttons["Paste & apply"].exists)
+        recordScreen(app, name: "English import")
+        app.tabBars.buttons["Week"].tap()
+        XCTAssertTrue(app.staticTexts["Mon"].exists)
+        app.buttons["Add task"].tap()
+        XCTAssertTrue(app.textFields["Start HH:mm"].waitForExistence(timeout: 5))
+        app.buttons["Save task"].tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "title must not be empty")).firstMatch.waitForExistence(timeout: 5))
+        recordScreen(app, name: "English editor validation")
+        app.buttons["Cancel"].tap()
+        app.tabBars.buttons["Today"].tap()
+        XCTAssertTrue(app.staticTexts["我的计划 · Reading"].firstMatch.exists)
+        recordScreen(app, name: "English home")
+        app.terminate()
+        app.launchEnvironment = [:]
+        app.launch()
+        XCTAssertTrue(app.tabBars.buttons["Settings"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["我的计划 · Reading"].firstMatch.exists)
+
+        app.terminate()
+        app.launchEnvironment["NEXTBEAT_UI_TEST_CLIPBOARD"] = importJSON(title: "invalid", end: "00:00")
+        app.launch()
+        app.tabBars.buttons["Import"].tap()
+        app.buttons["Paste & apply"].tap()
+        let error = app.staticTexts["import-error"]
+        XCTAssertTrue(error.waitForExistence(timeout: 5))
+        XCTAssertTrue(error.label.contains("end must be later than start"))
+        app.tabBars.buttons["Settings"].tap()
+        app.segmentedControls["language-picker"].buttons["简体中文"].tap()
+        XCTAssertTrue(app.tabBars.buttons["今日"].waitForExistence(timeout: 5))
+        app.tabBars.buttons["导入"].tap()
+        XCTAssertTrue(app.staticTexts["import-error"].label.contains("结束时间必须晚于开始时间"))
+        app.terminate()
+        app.launchEnvironment = [:]
+        app.launch()
+        XCTAssertTrue(app.tabBars.buttons["设置"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["我的计划 · Reading"].firstMatch.exists)
+    }
+
+    private func recordScreen(_ app: XCUIApplication, name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
     func testPastePreviewRequiresConfirmation() {
         let app = XCUIApplication()
         launchImport(app, clipboard: importJSON(title: "原计划"))
