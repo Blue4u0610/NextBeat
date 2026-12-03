@@ -29,3 +29,12 @@
 - `nextbeat-accessibility-header.png`：大字体下纵向排列的周视图操作。
 
 本次截图来自 XCUITest 附件；测试使用独立模拟器。详细结果与复现步骤见 [Sprint 3–4 验证记录](../docs/SPRINT_3_4_VALIDATION.md)。
+
+2026-12-03 代码审查后续改进（英文模拟器截图）：
+
+- `nextbeat-current-week-example.png`：按当前周生成示例，并显示所用时区。
+- `nextbeat-delete-confirmation.png`：删除前显示任务、日期与时间，支持取消。
+- `nextbeat-export-error.png`：通过测试故障注入验证导出错误，复制和分享已禁用；没有损坏已保存的计划。
+- `nextbeat-today-editor.png`：从 Today 中的任务直接进入编辑页。
+
+实现说明、测试结果及可用于 Report 2 的英文说明见 [Review follow-up](../docs/REVIEW_IMPROVEMENTS.md)。真机安装与启动截图仅保存在本地测试目录，未上传个人设备画面。

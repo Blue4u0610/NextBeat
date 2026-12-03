@@ -16,6 +16,37 @@ final class PlanCoreTests: XCTestCase {
 
     private func instant(_ text: String) -> Date { ISO8601DateFormatter().date(from: text)! }
 
+    func testLiveExampleUsesChosenTimezoneAcrossWeekAndYearBoundaries() throws {
+        let now = instant("2027-01-03T23:30:00Z")
+        for (zone, monday, sunday) in [("America/New_York", "2026-12-28", "2027-01-03"),
+                                       ("Asia/Tokyo", "2027-01-04", "2027-01-10")] {
+            for language in [AppLanguage.chinese, .english] {
+                let plan = try PreviewFixtures.exampleWeek(at: now, timezone: TimeZone(identifier: zone)!, language: language)
+                XCTAssertEqual(plan.weekStart, monday)
+                XCTAssertEqual(plan.days.last?.date, sunday)
+                XCTAssertEqual(plan.timezone, zone)
+                XCTAssertEqual(plan.days.count, 7)
+                XCTAssertTrue(plan.days.allSatisfy { !$0.items.isEmpty })
+                let tasks = plan.days.flatMap(\.items)
+                XCTAssertEqual(Set(tasks.map(\.id)).count, tasks.count)
+                XCTAssertFalse(tasks.contains { $0.isCompleted })
+                XCTAssertEqual(tasks.first?.title, language == .english ? "Morning reading" : "晨间阅读")
+                XCTAssertNoThrow(try PlanValidator.decode(PlanValidator.export(plan)))
+            }
+        }
+        XCTAssertEqual(PreviewFixtures.week.weekStart, "2026-10-05")
+    }
+
+    func testLiveExampleUsesCalendarDaysAcrossDaylightSavingChanges() throws {
+        for (time, monday, sunday) in [("2026-03-08T16:00:00Z", "2026-03-02", "2026-03-08"),
+                                      ("2026-11-01T16:00:00Z", "2026-10-26", "2026-11-01")] {
+            let plan = try PreviewFixtures.exampleWeek(at: instant(time), timezone: TimeZone(identifier: "America/New_York")!, language: .english)
+            XCTAssertEqual(plan.weekStart, monday)
+            XCTAssertEqual(plan.days.last?.date, sunday)
+            XCTAssertNoThrow(try PlanValidator.validate(plan))
+        }
+    }
+
     func testAcceptsEndOfDayAndRejectsInvalidTimes() throws {
         XCTAssertNoThrow(try PlanValidator.validate(fixture(items: [item("23:30", "24:00")])))
         for bad in [item("24:00", "24:00"), item("23:00", "00:30"), item("09:00", "24:01"), item("9:00", "10:00")] {

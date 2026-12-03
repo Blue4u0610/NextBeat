@@ -1,6 +1,30 @@
 import Foundation
 
 enum PreviewFixtures {
+    /// Live import examples use calendar days in the chosen zone. Fixed fixtures
+    /// below remain unchanged so previews and regression tests are reproducible.
+    static func exampleWeek(at now: Date = .now, timezone: TimeZone, language: AppLanguage) throws -> WeekPlan {
+        let calendar = PlanValidator.calendar(for: timezone)
+        let today = calendar.startOfDay(for: now)
+        let offset = (calendar.component(.weekday, from: today) + 5) % 7
+        guard let monday = calendar.date(byAdding: .day, value: -offset, to: today) else {
+            throw PlanIssue(message: "无法生成本周示例，请稍后重试。", english: "Could not create this week’s example. Please try again.")
+        }
+        let days = try (0..<7).map { index -> PlanDay in
+            guard let date = calendar.date(byAdding: .day, value: index, to: monday) else {
+                throw PlanIssue(message: "无法生成示例日期。", english: "Could not create the example dates.")
+            }
+            return PlanDay(date: PlanValidator.dateString(date, calendar: calendar), items: [
+                ScheduleItem(start: "08:30", end: "09:00", title: language.text("晨间阅读", "Morning reading"), tip: language.text("记下一条值得回顾的想法", "Keep one idea to return to")),
+                ScheduleItem(start: "10:00", end: "11:30", title: language.text("专注时间", "Focus time"), tip: language.text("选一件重要的事，专心完成", "Choose one important task and give it your attention")),
+                ScheduleItem(start: "18:00", end: "18:30", title: language.text("散步与回顾", "Walk and reflect"), tip: language.text("放松一下，想想今天的收获", "Take a break and reflect on your day"))
+            ])
+        }
+        let plan = WeekPlan(weekStart: days[0].date, timezone: timezone.identifier, days: days)
+        try PlanValidator.validate(plan)
+        return plan
+    }
+
     static let week: WeekPlan = {
         let dates = (5...11).map { String(format: "2026-10-%02d", $0) }
         return WeekPlan(weekStart: dates[0], timezone: "America/New_York", days: dates.enumerated().map { index, date in

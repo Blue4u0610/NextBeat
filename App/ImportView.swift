@@ -11,6 +11,9 @@ struct ImportView: View {
     @FocusState private var isEditingJSON: Bool
 
     private enum ImportAction { case preview, apply }
+    private var exampleTimezone: TimeZone {
+        model.selectedPlan.flatMap { TimeZone(identifier: $0.timezone) } ?? .current
+    }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -84,10 +87,19 @@ struct ImportView: View {
                         .font(.subheadline.weight(.semibold))
                     Spacer()
                     Button(language.text("填入示例", "Use example")) {
-                        setJSON((try? PlanValidator.export(language == .english ? PreviewFixtures.englishWeek : PreviewFixtures.week)) ?? "")
+                        do {
+                            let example = try PreviewFixtures.exampleWeek(timezone: exampleTimezone, language: language)
+                            setJSON(try PlanValidator.export(example))
+                        } catch {
+                            resetFeedback()
+                            issue = error
+                        }
                     }
                     .font(.subheadline)
                 }
+                Text(language.text("示例使用当前周 · \(exampleTimezone.identifier)", "Example: this week · \(exampleTimezone.identifier)"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 TextEditor(text: Binding(get: { json }, set: { setJSON($0) }))
                     .font(.footnote.monospaced())
                     .focused($isEditingJSON)

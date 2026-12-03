@@ -47,6 +47,7 @@ struct HomeView: View {
     var now: Date? = nil
     @State private var filter: TaskFilter = .all
     @State private var actionError: Error?
+    @State private var editor: EditorRoute?
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
@@ -84,13 +85,20 @@ struct HomeView: View {
                             ForEach(visibleItems) { item in
                                 HStack(alignment: .center, spacing: 4) {
                                     CompletionButton(item: item) { setCompleted(item, plan: plan, day: day.date) }
-                                    TaskRow(item: item,
+                                    Button {
+                                        editor = EditorRoute(week: plan.weekStart, day: day.date, itemID: item.id, item: item)
+                                    } label: {
+                                        TaskRow(item: item,
                                             isCurrent: snapshot.current?.item.id == item.id,
                                             isPast: ClockTime(item.end, allowsDayEnd: true).map { end in
                                                 let calendar = PlanValidator.calendar(for: TimeZone(identifier: plan.timezone)!)
                                                 let dayStart = PlanValidator.parseDate(day.date, calendar: calendar)!
                                                 return (PlanValidator.makeDate(day: dayStart, time: end, calendar: calendar) ?? .distantFuture) <= (now ?? context.date)
                                             } ?? false)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityIdentifier("today-edit-task-" + item.id)
+                                    .accessibilityHint(language.text("双击编辑", "Double-tap to edit"))
                                 }
                             }
                         }
@@ -104,6 +112,11 @@ struct HomeView: View {
             .background(Color(uiColor: .systemGroupedBackground))
         }
         .navigationTitle("NextBeat")
+        .sheet(item: $editor) { route in
+            TaskEditorView(item: route.item, day: route.day) { newItem in
+                try model.updateItem(week: route.week, day: route.day, id: route.itemID, item: newItem)
+            }
+        }
         .alert(language.text("操作失败", "Couldn’t save changes"), isPresented: Binding(get: { actionError != nil }, set: { if !$0 { actionError = nil } })) {
             Button(language.text("好", "OK"), role: .cancel) { actionError = nil }
         } message: { Text(actionError?.localizedDescription(in: language) ?? "") }
@@ -181,7 +194,7 @@ struct DayStatusCard: View {
                 Label(language.text("今天没有安排", "A day to yourself"), systemImage: "leaf")
                     .font(.title2.bold())
                     .foregroundStyle(NextBeatPalette.accent)
-                Text(language.text("本周计划已保存，这一天的 items 是空数组。", "Your weekly plan is saved. This day has no tasks."))
+                Text(language.text("留一点空白给自己，也可以在周计划中添加事项。", "Enjoy some space in your day, or add a task in Week."))
                     .foregroundStyle(.secondary)
             case .noPlan:
                 Label(language.text("本周还没有计划", "No plan this week"), systemImage: "calendar.badge.plus")

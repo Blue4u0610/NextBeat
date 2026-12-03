@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-private struct EditorRoute: Identifiable {
+struct EditorRoute: Identifiable {
     let id = UUID()
     let week: String
     let day: String
@@ -18,6 +18,7 @@ struct WeekView: View {
     @State private var showingExport = false
     @State private var filter: TaskFilter = .all
     @State private var actionError: Error?
+    @State private var pendingDeletion: EditorRoute?
 
     private var plan: WeekPlan? { model.selectedPlan }
 
@@ -56,6 +57,21 @@ struct WeekView: View {
             Button(language.text("好", "OK"), role: .cancel) { actionError = nil }
         } message: {
             Text(actionError?.localizedDescription(in: language) ?? "")
+        }
+        .alert(language.text("删除这项任务？", "Delete this task?"), isPresented: Binding(
+            get: { pendingDeletion != nil }, set: { if !$0 { pendingDeletion = nil } }
+        ), presenting: pendingDeletion) { route in
+            Button(language.text("取消", "Cancel"), role: .cancel) { pendingDeletion = nil }
+            Button(language.text("删除", "Delete"), role: .destructive) {
+                pendingDeletion = nil
+                guard let id = route.itemID else { return }
+                do { try model.deleteItem(week: route.week, day: route.day, id: id) }
+                catch { actionError = error }
+            }
+        } message: { route in
+            if let item = route.item {
+                Text("\(item.title)\n\(route.day) · \(item.start)–\(item.end)\n\n" + language.text("删除后无法撤销。", "This can’t be undone."))
+            }
         }
         .onAppear { selectTodayIfNeeded() }
         .onChange(of: model.selectedWeekStart) { _, _ in selectTodayIfNeeded(force: true) }
@@ -156,8 +172,7 @@ struct WeekView: View {
                     .accessibilityIdentifier("edit-task-" + item.id)
                     .accessibilityHint(language.text("双击编辑", "Double-tap to edit"))
                     Button(role: .destructive) {
-                        do { try model.deleteItem(week: plan.weekStart, day: day.date, id: item.id) }
-                        catch { actionError = error }
+                        pendingDeletion = EditorRoute(week: plan.weekStart, day: day.date, itemID: item.id, item: item)
                     } label: {
                         Image(systemName: "trash").font(.footnote)
                             .frame(minWidth: 36, minHeight: 44)
@@ -258,26 +273,58 @@ struct ExportView: View {
     @Environment(\.nextBeatLanguage) private var language
     @Environment(\.dismiss) private var dismiss
     let plan: WeekPlan
-    private var json: String { (try? PlanValidator.export(plan)) ?? language.text("导出失败", "Export failed") }
+    private let result: Result<String, Error>
+
+    init(plan: WeekPlan) {
+        self.plan = plan
+        var exportPlan = plan
+        #if DEBUG
+        // Exercise export failure without damaging the saved plan in UI tests.
+        if ProcessInfo.processInfo.environment["NEXTBEAT_UI_TEST_EXPORT_FAILURE"] == "1" {
+            exportPlan.days = []
+        }
+        #endif
+        result = Result { try PlanValidator.export(exportPlan) }
+    }
+
+    private var json: String? { try? result.get() }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 Text(language.text("导出包含计划内容，不包含本机完成记录。重新导入同一周时，仍会保留匹配任务的完成状态。", "Exports contain the schedule, not local completion history. Re-importing on this device preserves matching tasks’ completion."))
                     .font(.footnote).foregroundStyle(.secondary).padding()
-                Text(json)
-                    .font(.footnote.monospaced())
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding()
+                switch result {
+                case .success(let json):
+                    Text(json)
+                        .font(.footnote.monospaced())
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding()
+                        .accessibilityIdentifier("export-json")
+                case .failure(let error):
+                    ContentUnavailableView {
+                        Label(language.text("无法导出计划", "Couldn’t export plan"), systemImage: "exclamationmark.triangle")
+                    } description: {
+                        Text(error.localizedDescription(in: language))
+                    }
+                    .accessibilityIdentifier("export-error")
+                }
             }
             .navigationTitle(language.text("导出 \(plan.weekStart)", "Export \(plan.weekStart)"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { Button(language.text("关闭", "Close")) { dismiss() } }
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button(language.text("复制", "Copy")) { UIPasteboard.general.string = json }
-                    ShareLink(item: json) { Image(systemName: "square.and.arrow.up") }
+                    Button(language.text("复制", "Copy")) {
+                        if let json { UIPasteboard.general.string = json }
+                    }
+                    .disabled(json == nil)
+                    .accessibilityIdentifier("export-copy")
+                    ShareLink(item: json ?? "") { Image(systemName: "square.and.arrow.up") }
+                        .disabled(json == nil)
+                        .accessibilityLabel(language.text("分享", "Share"))
+                        .accessibilityIdentifier("export-share")
                 }
             }
         }

@@ -137,11 +137,19 @@ final class NextBeatUITests: XCTestCase {
         let title = app.textFields["task-title-field"]
         XCTAssertTrue(title.waitForExistence(timeout: 5))
         title.tap()
-        title.typeText(" revised")
+        title.typeText("Updated: ")
         app.buttons["Save"].tap()
         XCTAssertEqual(app.buttons[completionID].value as? String, "Completed")
         app.segmentedControls["task-filter"].buttons["Completed"].tap()
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Delete ")).firstMatch.tap()
+        let deletion = app.alerts["Delete this task?"]
+        XCTAssertTrue(deletion.waitForExistence(timeout: 5))
+        XCTAssertTrue(deletion.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Morning reading")).firstMatch.exists)
+        recordScreen(app, name: "Review improvements · Delete confirmation")
+        deletion.buttons["Cancel"].tap()
+        XCTAssertEqual(app.buttons[completionID].value as? String, "Completed")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Delete ")).firstMatch.tap()
+        deletion.buttons["Delete"].tap()
         XCTAssertFalse(app.buttons[completionID].exists)
         app.segmentedControls["task-filter"].buttons["All"].tap()
         XCTAssertEqual(completion(app, title: "Project work").value as? String, "To do")
@@ -152,6 +160,91 @@ final class NextBeatUITests: XCTestCase {
         app.tabBars.buttons["Week"].tap()
         XCTAssertFalse(app.buttons[completionID].exists)
         XCTAssertTrue(app.staticTexts["0 of 2 completed"].exists)
+    }
+
+    func testCurrentWeekExampleCanBePreviewedAndApplied() throws {
+        let app = XCUIApplication()
+        launchEnglishTasks(app)
+        defer { restoreChinese(app) }
+        app.tabBars.buttons["Import"].tap()
+        app.buttons["Use example"].tap()
+        let text = try XCTUnwrap(app.textViews["Weekly plan JSON"].value as? String)
+        let payload = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
+        XCTAssertEqual(payload["week_start"] as? String, weekStart())
+        XCTAssertEqual(payload["timezone"] as? String, "America/New_York")
+        XCTAssertEqual((payload["days"] as? [Any])?.count, 7)
+        XCTAssertFalse(text.contains("2026-10-05"))
+        recordScreen(app, name: "Review improvements · Current week example")
+        app.buttons["Validate & preview"].tap()
+        XCTAssertTrue(app.staticTexts["Preview · \(weekStart())"].waitForExistence(timeout: 5))
+        let save = app.buttons["Save this week"]
+        for _ in 0..<15 where !save.isHittable { app.swipeUp() }
+        save.tap()
+        XCTAssertTrue(app.staticTexts["import-success"].waitForExistence(timeout: 5))
+        app.tabBars.buttons["Today"].tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "today-edit-task-", "Focus time")).firstMatch.exists)
+        XCTAssertFalse(app.staticTexts["No plan for this week yet"].exists)
+    }
+
+    func testTodayEditingPreservesCompletionAndPersists() {
+        let app = XCUIApplication()
+        launchEnglishTasks(app)
+        defer { restoreChinese(app) }
+        app.tabBars.buttons["Today"].tap()
+        let task = completion(app, title: "Morning reading")
+        for _ in 0..<8 where !task.isHittable { app.swipeUp() }
+        let completionID = task.identifier
+        task.tap()
+        let id = String(completionID.dropFirst("completion-".count))
+        app.buttons["today-edit-task-" + id].tap()
+        let title = app.textFields["task-title-field"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        title.tap()
+        title.typeText("Updated: ")
+        recordScreen(app, name: "Review improvements · Edit from Today")
+        app.buttons["Save"].tap()
+        XCTAssertEqual(app.buttons[completionID].value as? String, "Completed")
+        XCTAssertTrue(app.buttons["today-edit-task-" + id].label.contains("Updated:"))
+        app.tabBars.buttons["Week"].tap()
+        XCTAssertTrue(app.buttons["edit-task-" + id].label.contains("Updated:"))
+        XCTAssertEqual(app.buttons[completionID].value as? String, "Completed")
+        app.terminate()
+        app.launchEnvironment = [:]
+        app.launch()
+        let edited = app.buttons["today-edit-task-" + id]
+        XCTAssertTrue(edited.waitForExistence(timeout: 5))
+        XCTAssertTrue(edited.label.contains("Updated:"))
+        XCTAssertEqual(app.buttons[completionID].value as? String, "Completed")
+    }
+
+    func testExportFailureDisablesActionsAndValidCopyCanBeImported() {
+        let app = XCUIApplication()
+        app.launchEnvironment["NEXTBEAT_UI_TEST_EXPORT_FAILURE"] = "1"
+        launchEnglishTasks(app)
+        defer { restoreChinese(app) }
+        app.tabBars.buttons["Week"].tap()
+        app.buttons["Export JSON"].tap()
+        XCTAssertTrue(app.staticTexts["Couldn’t export plan"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["export-copy"].isEnabled)
+        XCTAssertFalse(app.buttons["export-share"].isEnabled)
+        XCTAssertFalse(app.staticTexts["export-json"].exists)
+        recordScreen(app, name: "Review improvements · Export error protection")
+        app.buttons["Close"].tap()
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "completion-")).count, 3)
+        app.terminate()
+        app.launchEnvironment = [:]
+        app.launch()
+        app.tabBars.buttons["Week"].tap()
+        app.buttons["Export JSON"].tap()
+        XCTAssertTrue(app.staticTexts["export-json"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["export-copy"].isEnabled)
+        XCTAssertTrue(app.buttons["export-share"].isEnabled)
+        app.buttons["export-copy"].tap()
+        app.buttons["Close"].tap()
+        app.tabBars.buttons["Import"].tap()
+        app.buttons["Paste & preview"].tap()
+        XCTAssertTrue(app.staticTexts["Preview · \(weekStart())"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["import-error"].exists)
     }
 
     func testAllCompletedHasDistinctStatusAndEmptyTodoFilter() {

@@ -60,11 +60,15 @@ Completion is recorded by you. Reaching a task’s end time does not complete it
 
 Choose **Paste & Preview** to review the week before saving, or **Paste & Apply** to save it immediately after validation. Both check the full plan for missing days, invalid times, overlapping tasks, and empty titles. An invalid import leaves the saved plan unchanged.
 
+**Use example** fills in a seven-day plan for the current week. It uses the selected plan’s time zone, or the phone’s time zone if no plan exists; the zone is shown beside the editor. Review the example before saving it over an existing week.
+
 Importing the same week replaces that entire week. Plans for other weeks remain available. An unchanged task keeps its completion status when its date, time zone, title, and start/end times match. Changing only a reminder keeps the status; other changes create a new, incomplete task. Editing a task inside the app keeps its status.
 
 ### Edit, export, and keep a backup
 
 Browse any saved week by day. Add or remove tasks, change their titles and notes, and adjust start and end times. Export a week as JSON to save a copy or import it again later. Exports contain the schedule, not local completion history; restoring on a new installation starts tasks as incomplete.
+
+Tap a task in **Today** to edit it directly. The circle remains a separate completion control. Deleting a task requires confirmation, and a failed export shows its error with Copy and Share disabled.
 
 ### Make the widget your own
 
