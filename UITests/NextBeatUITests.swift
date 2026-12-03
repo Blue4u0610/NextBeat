@@ -1,6 +1,15 @@
 import XCTest
 
 final class NextBeatUITests: XCTestCase {
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        // Each test chooses its own language; a failed editor test must not affect the next case.
+        let app = XCUIApplication()
+        app.launch()
+        restoreChinese(app)
+        app.terminate()
+    }
+
     func testLanguageSwitchPersistsAndPreservesPlans() {
         let app = XCUIApplication()
         launchImport(app, clipboard: importJSON(title: "我的计划 · Reading"))
@@ -52,6 +61,289 @@ final class NextBeatUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.tabBars.buttons["设置"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["我的计划 · Reading"].firstMatch.exists)
+    }
+
+    func testCompletionFiltersPersistAndCanBeReopened() {
+        let app = XCUIApplication()
+        launchEnglishTasks(app)
+        defer { restoreChinese(app) }
+        app.tabBars.buttons["Week"].tap()
+        let first = completion(app, title: "Morning reading")
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        let taskID = first.identifier
+        first.tap()
+        XCTAssertEqual(app.buttons[taskID].value as? String, "Completed")
+        XCTAssertTrue(app.staticTexts["1 of 3 completed"].exists)
+        recordScreen(app, name: "Sprint 3 · English completion and progress")
+
+        app.segmentedControls["task-filter"].buttons["To do"].tap()
+        XCTAssertFalse(app.buttons[taskID].exists)
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "completion-")).count, 2)
+        app.segmentedControls["task-filter"].buttons["Completed"].tap()
+        XCTAssertTrue(app.buttons[taskID].exists)
+        recordScreen(app, name: "Sprint 4 · English completed filter")
+        app.terminate()
+        app.launchEnvironment = [:]
+        app.launch()
+        app.tabBars.buttons["Week"].tap()
+        XCTAssertEqual(app.buttons[taskID].value as? String, "Completed")
+        app.segmentedControls["task-filter"].buttons["Completed"].tap()
+        app.buttons[taskID].tap()
+        XCTAssertTrue(app.otherElements["task-filter-empty"].exists || app.staticTexts["No completed tasks yet"].exists)
+        app.segmentedControls["task-filter"].buttons["All"].tap()
+        XCTAssertEqual(app.buttons[taskID].value as? String, "To do")
+        XCTAssertTrue(app.staticTexts["0 of 3 completed"].exists)
+    }
+
+    func testCompletionSurvivesReimportAndFailedReplacement() {
+        let app = XCUIApplication()
+        launchEnglishTasks(app)
+        defer { restoreChinese(app) }
+        app.tabBars.buttons["Week"].tap()
+        let first = completion(app, title: "Morning reading")
+        let id = first.identifier
+        first.tap()
+        for invalid in [false, true] {
+            app.terminate()
+            app.launchEnvironment = ["NEXTBEAT_UI_TEST_CLIPBOARD": completionJSON(tip: "Revised reminder", invalid: invalid)]
+            app.launch()
+            app.tabBars.buttons["Import"].tap()
+            app.buttons["Paste & apply"].tap()
+            XCTAssertTrue(app.staticTexts[invalid ? "import-error" : "import-success"].waitForExistence(timeout: 5))
+            app.tabBars.buttons["Week"].tap()
+            XCTAssertEqual(app.buttons[id].value as? String, "Completed")
+        }
+        app.terminate()
+        app.launchEnvironment = ["NEXTBEAT_UI_TEST_CLIPBOARD": completionJSON(firstTitle: "A different task")]
+        app.launch()
+        app.tabBars.buttons["Import"].tap()
+        app.buttons["Paste & apply"].tap()
+        XCTAssertTrue(app.staticTexts["import-success"].waitForExistence(timeout: 5))
+        app.tabBars.buttons["Week"].tap()
+        XCTAssertFalse(app.buttons[id].exists)
+        XCTAssertEqual(completion(app, title: "A different task").value as? String, "To do")
+    }
+
+    func testEditingAndDeletingCompletedTaskKeepsOtherTasksCorrect() {
+        let app = XCUIApplication()
+        launchEnglishTasks(app)
+        defer { restoreChinese(app) }
+        app.tabBars.buttons["Week"].tap()
+        let button = completion(app, title: "Morning reading")
+        let completionID = button.identifier
+        button.tap()
+        let id = String(completionID.dropFirst("completion-".count))
+        app.buttons["edit-task-" + id].tap()
+        let title = app.textFields["task-title-field"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        title.tap()
+        title.typeText(" revised")
+        app.buttons["Save"].tap()
+        XCTAssertEqual(app.buttons[completionID].value as? String, "Completed")
+        app.segmentedControls["task-filter"].buttons["Completed"].tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Delete ")).firstMatch.tap()
+        XCTAssertFalse(app.buttons[completionID].exists)
+        app.segmentedControls["task-filter"].buttons["All"].tap()
+        XCTAssertEqual(completion(app, title: "Project work").value as? String, "To do")
+        XCTAssertTrue(app.staticTexts["0 of 2 completed"].exists)
+        app.terminate()
+        app.launchEnvironment = [:]
+        app.launch()
+        app.tabBars.buttons["Week"].tap()
+        XCTAssertFalse(app.buttons[completionID].exists)
+        XCTAssertTrue(app.staticTexts["0 of 2 completed"].exists)
+    }
+
+    func testAllCompletedHasDistinctStatusAndEmptyTodoFilter() {
+        let app = XCUIApplication()
+        launchEnglishTasks(app)
+        defer { restoreChinese(app) }
+        app.tabBars.buttons["Week"].tap()
+        for title in ["Morning reading", "Project work", "Evening review"] {
+            let button = completion(app, title: title)
+            for _ in 0..<5 where !button.isHittable { app.swipeUp() }
+            button.tap()
+        }
+        app.swipeDown()
+        app.segmentedControls["task-filter"].buttons["To do"].tap()
+        XCTAssertTrue(app.staticTexts["Everything is complete"].waitForExistence(timeout: 5))
+        recordScreen(app, name: "Sprint 4 · Empty to-do filter")
+        app.tabBars.buttons["Today"].tap()
+        XCTAssertTrue(app.staticTexts["All done for today"].waitForExistence(timeout: 5))
+        recordScreen(app, name: "Sprint 4 · All done today")
+        app.tabBars.buttons["Week"].tap()
+        app.segmentedControls["task-filter"].buttons["All"].tap()
+        completion(app, title: "Morning reading").tap()
+        app.tabBars.buttons["Today"].tap()
+        XCTAssertFalse(app.staticTexts["All done for today"].exists)
+    }
+
+    func testTodayFocusCompletionAndFilter() {
+        let app = XCUIApplication()
+        launchEnglishTasks(app)
+        defer { restoreChinese(app) }
+        app.tabBars.buttons["Today"].tap()
+        let focus = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "focus-completion-")).firstMatch
+        XCTAssertTrue(focus.waitForExistence(timeout: 5))
+        focus.tap()
+        let filter = app.segmentedControls["task-filter"]
+        for _ in 0..<5 where !filter.isHittable { app.swipeUp() }
+        XCTAssertTrue(app.staticTexts["1 of 3 completed"].exists)
+        filter.buttons["Completed"].tap()
+        let completed = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "completion-"))
+        XCTAssertEqual(completed.count, 1)
+        let item = completed.firstMatch
+        for _ in 0..<5 where !item.isHittable { app.swipeUp() }
+        item.tap()
+        XCTAssertTrue(app.staticTexts["No completed tasks yet"].exists)
+        recordScreen(app, name: "Sprint 4 · Today completion filter")
+    }
+
+    func testAccessibleCompletionLayout() throws {
+        guard ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"] == "NextBeat Widget QA" else {
+            throw XCTSkip("Run on Widget QA after selecting an accessibility content size with simctl.")
+        }
+        let app = XCUIApplication()
+        let longTitle = "Read and reflect on the ideas worth carrying into next week"
+        launchEnglishTasks(app, json: completionJSON(firstTitle: longTitle))
+        app.tabBars.buttons["Week"].tap()
+        XCTAssertFalse(app.segmentedControls["task-filter"].exists)
+        let menu = app.buttons["task-filter"]
+        for _ in 0..<8 where !menu.isHittable { app.swipeUp() }
+        XCTAssertTrue(menu.isHittable)
+        let task = completion(app, title: longTitle)
+        for _ in 0..<8 where !task.isHittable { app.swipeUp() }
+        task.tap()
+        XCTAssertEqual(task.value as? String, "Completed")
+        for _ in 0..<8 where !menu.isHittable { app.swipeDown() }
+        menu.tap()
+        app.buttons["Completed"].tap()
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "completion-")).count, 1)
+        for _ in 0..<8 where !menu.isHittable { app.swipeUp() }
+        recordScreen(app, name: "Sprint 4 · Accessibility completion filter")
+        for _ in 0..<8 where !task.isHittable { app.swipeUp() }
+        recordScreen(app, name: "Sprint 4 · Dark accessibility task layout")
+        for _ in 0..<4 { app.swipeDown() }
+        recordScreen(app, name: "Sprint 4 · Accessibility header")
+    }
+
+    // SpringBoard UI is OS-dependent; run this separately on the disposable Widget QA simulator.
+    func testWidgetCompletionRefresh() throws {
+        guard ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"] == "NextBeat Widget QA" else {
+            throw XCTSkip("Run on the disposable NextBeat Widget QA simulator.")
+        }
+        let app = XCUIApplication()
+        launchEnglishTasks(app, json: widgetJSON())
+        // Hide user-authored sample reflections for this English-only completion screenshot.
+        for name in ["Show opening thought", "Show closing thought"] {
+            let toggle = app.switches[name]
+            for _ in 0..<4 where !toggle.isHittable { app.swipeUp() }
+            if toggle.value as? String != "0" {
+                toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+            }
+        }
+        let save = app.buttons["Save & refresh widget"]
+        for _ in 0..<4 where !save.isHittable { app.swipeUp() }
+        if save.isEnabled { save.tap() }
+        app.tabBars.buttons["Week"].tap()
+        let completed = completion(app, title: "Project work")
+        for _ in 0..<6 where !completed.isHittable { app.swipeUp() }
+        completed.tap()
+        XCUIDevice.shared.press(.home)
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        func showWidgetPage() {
+            XCUIDevice.shared.press(.home)
+            XCUIDevice.shared.press(.home)
+            springboard.swipeLeft()
+        }
+        showWidgetPage()
+        // Newer SpringBoard reports SBWidgetIcon as Other in modern accessibility,
+        // even though its legacy tree prints Icon. Query both through descendants.
+        func largeWidget() -> XCUIElement? {
+            springboard.descendants(matching: .any).matching(identifier: "NextBeat")
+                .allElementsBoundByIndex.first { $0.frame.height > 400 }
+        }
+        if largeWidget() == nil {
+            let icon = springboard.icons.matching(identifier: "NextBeat").allElementsBoundByIndex.first { $0.frame.width > 0 && $0.frame.minX < springboard.frame.width }
+            XCTAssertNotNil(icon)
+            icon?.press(forDuration: 1.5)
+            springboard.buttons["Extra Large Portrait widget"].tap()
+            showWidgetPage()
+        }
+        let widget = try XCTUnwrap(largeWidget())
+        XCTAssertGreaterThanOrEqual(widget.frame.minX, 0)
+        XCTAssertLessThanOrEqual(widget.frame.maxX, springboard.frame.width)
+        let completionMark = springboard.staticTexts.matching(identifier: "✓ Project work").firstMatch
+        XCTAssertTrue(completionMark.waitForExistence(timeout: 60), "Wait for WidgetKit to render the saved completion state.")
+        recordScreen(springboard, name: "Sprint 4 · English widget completed task")
+        widget.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+        app.tabBars.buttons["Week"].tap()
+        let reopened = completion(app, title: "Project work")
+        for _ in 0..<6 where !reopened.isHittable { app.swipeUp() }
+        XCTAssertEqual(reopened.value as? String, "Completed")
+        reopened.tap()
+        XCTAssertEqual(reopened.value as? String, "To do")
+        XCUIDevice.shared.press(.home)
+        showWidgetPage()
+        let refreshed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: completionMark)
+        XCTAssertEqual(XCTWaiter.wait(for: [refreshed], timeout: 60), .completed)
+        XCTAssertGreaterThanOrEqual(springboard.staticTexts.matching(identifier: "Project work").count, 7)
+        recordScreen(springboard, name: "Sprint 4 · English widget reopened task")
+    }
+
+    private func widgetJSON() -> String {
+        var payload = try! JSONSerialization.jsonObject(with: Data(completionJSON().utf8)) as! [String: Any]
+        var days = payload["days"] as! [[String: Any]]
+        let slots = [("06:30", "07:15", "Morning walk"), ("07:30", "08:15", "Reading"),
+                     ("08:30", "10:00", "Deep work"), ("10:30", "11:30", "Research"),
+                     ("12:00", "13:00", "Lunch & reset"), ("13:30", "15:00", "Project work"),
+                     ("15:30", "17:00", "Design review"), ("17:30", "18:30", "Workout"),
+                     ("20:00", "21:00", "Evening review")]
+        for index in days.indices {
+            days[index]["items"] = slots.map { ["start": $0.0, "end": $0.1, "title": $0.2, "tip": "Make the next step clear."] }
+        }
+        payload["days"] = days
+        return String(decoding: try! JSONSerialization.data(withJSONObject: payload), as: UTF8.self)
+    }
+
+    private func completion(_ app: XCUIApplication, title: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "completion-", title)).firstMatch
+    }
+
+    private func launchEnglishTasks(_ app: XCUIApplication, json: String? = nil) {
+        // Reset this fixture through the real import UI, without deleting the store.
+        launchImport(app, clipboard: importJSON(title: "Fixture reset"))
+        app.buttons["粘贴并应用"].tap()
+        XCTAssertTrue(app.staticTexts["import-success"].waitForExistence(timeout: 5))
+        app.terminate()
+        launchImport(app, clipboard: json ?? completionJSON())
+        app.buttons["粘贴并应用"].tap()
+        XCTAssertTrue(app.staticTexts["import-success"].waitForExistence(timeout: 5))
+        app.tabBars.buttons["设置"].tap()
+        app.segmentedControls["language-picker"].buttons["English"].tap()
+        XCTAssertTrue(app.tabBars.buttons["Week"].waitForExistence(timeout: 5))
+    }
+
+    private func restoreChinese(_ app: XCUIApplication) {
+        if app.tabBars.buttons["Settings"].exists {
+            app.tabBars.buttons["Settings"].tap()
+            app.segmentedControls["language-picker"].buttons["简体中文"].tap()
+        }
+    }
+
+    private func completionJSON(firstTitle: String = "Morning reading", tip: String = "One chapter, one idea.", invalid: Bool = false) -> String {
+        var payload = try! JSONSerialization.jsonObject(with: Data(importJSON(title: "placeholder").utf8)) as! [String: Any]
+        var days = payload["days"] as! [[String: Any]]
+        for index in days.indices {
+            days[index]["items"] = [
+                ["start": "00:00", "end": "08:00", "title": firstTitle, "tip": tip],
+                ["start": "08:00", "end": "16:00", "title": "Project work", "tip": "Make the next step clear."],
+                ["start": "16:00", "end": invalid && index == 6 ? "00:00" : "24:00", "title": "Evening review", "tip": "Notice what worked today."]
+            ]
+        }
+        payload["days"] = days
+        return String(decoding: try! JSONSerialization.data(withJSONObject: payload), as: UTF8.self)
     }
 
     private func recordScreen(_ app: XCUIApplication, name: String) {
@@ -257,7 +549,7 @@ final class NextBeatUITests: XCTestCase {
         if hasNextTask { XCTAssertTrue(app.staticTexts["整理思路"].exists) }
 
         app.tabBars.buttons["周计划"].tap()
-        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "此刻专注")).firstMatch.tap()
+        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "edit-task-", "此刻专注")).firstMatch.tap()
         let title = app.textFields.element(boundBy: 0)
         XCTAssertTrue(title.waitForExistence(timeout: 10))
         title.tap()

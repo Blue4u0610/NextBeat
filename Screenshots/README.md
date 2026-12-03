@@ -14,3 +14,18 @@
 - `nextbeat-english-import.png`：英文导入页与两种粘贴操作。
 - `nextbeat-english-home.png`：英文首页；任务标题和提示语不会自动翻译。
 - `nextbeat-english-editor-validation.png`：英文编辑页，校验错误包含日期和任务序号。
+
+2026-12-03 Sprint 3–4（iPhone 17，iOS 27，英文测试日程）：
+
+- `nextbeat-completion-progress.png`：周视图中的完成按钮、每日进度及三种筛选。
+- `nextbeat-completed-filter.png`：只显示已完成事项。
+- `nextbeat-all-completed.png`：手动完成当天全部任务后的首页。
+- `nextbeat-empty-todo.png`：没有待完成事项时的提示。
+- `nextbeat-widget-completed.png`：真实主屏幕课表，周四的 Project work 带完成勾号。
+- `nextbeat-widget-reopened.png`：在 App 中撤销完成后，WidgetKit 更新并移除勾号。
+
+- `nextbeat-accessibility-dark.png`：深色模式和辅助功能大字体，长标题、横排时间及完成标记。
+- `nextbeat-accessibility-filter.png`：大字体下使用菜单筛选已完成事项。
+- `nextbeat-accessibility-header.png`：大字体下纵向排列的周视图操作。
+
+本次截图来自 XCUITest 附件；测试使用独立模拟器。详细结果与复现步骤见 [Sprint 3–4 验证记录](../docs/SPRINT_3_4_VALIDATION.md)。

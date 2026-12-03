@@ -10,7 +10,7 @@ final class LanguageTests: XCTestCase {
         let widget = LanguageRepository(fileURL: app.fileURL)
         let plans = PlanRepository(fileURL: directory.appendingPathComponent("plans-v1.json"))
         let reflection = ReflectionRepository(fileURL: directory.appendingPathComponent("reflection-v1.json"))
-        try plans.replace(PreviewFixtures.week)
+        _ = try plans.replace(PreviewFixtures.week)
         try reflection.save(ReflectionSettings(isEnabled: true, text: "我的文字 stays mine"))
         let planBytes = try Data(contentsOf: plans.fileURL)
         let reflectionBytes = try Data(contentsOf: reflection.fileURL)
@@ -69,7 +69,7 @@ final class LanguageTests: XCTestCase {
     }
 
     func testEnglishExampleRoundTripAndReflectionValidation() throws {
-        XCTAssertEqual(try PlanValidator.decode(PlanValidator.export(PreviewFixtures.englishWeek)), PreviewFixtures.englishWeek)
+        XCTAssertEqual(try PlanValidator.export(PlanValidator.decode(PlanValidator.export(PreviewFixtures.englishWeek))), try PlanValidator.export(PreviewFixtures.englishWeek))
         try PlanValidator.validate(PreviewFixtures.englishDenseWeek)
         XCTAssertEqual(try ReflectionSettings.englishDefault.validated(), .englishDefault)
         var settings = ReflectionSettings.englishDefault

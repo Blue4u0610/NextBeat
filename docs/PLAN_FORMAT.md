@@ -69,6 +69,14 @@ A task is current from its start time up to, but not including, its end time. At
 
 The entire week must pass validation before replacement. A plan with the same `week_start` replaces that week, including its time zone and all tasks. It does not merge individual days or items. Other saved weeks are kept. Invalid JSON, invalid schedules, and an empty clipboard leave the existing plan unchanged.
 
+## Completion records
+
+Completion is local to the app and is not part of this JSON format. Do not ask your AI agent to add task IDs or completion fields. Export includes all scheduled tasks regardless of the active filter, but does not export completion history.
+
+During replacement, a task keeps its local identity and completion status only when its week, date, time zone, title, start, and end match the saved task exactly. Its `tip` may change. New or changed tasks start incomplete; omitted tasks are removed. Other weeks are unaffected. In-app editing preserves the task’s completion status, including when its time changes.
+
+A failed validation leaves both the saved schedule and completion records unchanged. A fresh installation has no completion records to match, so restoring a schedule there starts every task incomplete.
+
 ## Fixing an import error
 
 | Error | What to check |
@@ -85,4 +93,4 @@ For task-level errors, the message identifies the date and item involved. Fix th
 
 Open **周计划** (Weekly Plan), select a week, and choose **导出 JSON** (Export JSON). Copy or share the output and save it somewhere you can retrieve later. To restore it, copy the saved JSON and import it using either workflow.
 
-Exports use the same format shown here and contain one week at a time. Widget reflection text and settings are stored separately and are not included.
+Exports use the same format shown here and contain one week at a time. Completion history, widget reflection text, and settings are stored separately and are not included.

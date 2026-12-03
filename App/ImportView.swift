@@ -58,7 +58,7 @@ struct ImportView: View {
                     }
                     .controlSize(.large)
                     .tint(NextBeatPalette.accent)
-                    Text(language.text("直接应用也会完整验证；同一周的旧计划将被整周替换。", "Both options validate the whole plan. Applying replaces any saved plan for the same week."))
+                    Text(language.text("两种方式都会完整验证并替换同一周。日期、时区、标题和起止时间一致的任务保留完成状态；其他任务重新开始。", "Both options validate and replace the week. Completion is kept when the date, time zone, title and times match; other tasks start as to do."))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)

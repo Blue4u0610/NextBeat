@@ -50,15 +50,21 @@ The Today screen distinguishes an active task, a gap before the next task, an em
 
 Widgets prepare updates for task boundaries and day changes. iOS controls when those updates appear, so a widget may briefly lag behind the schedule.
 
+### Track what you finish
+
+Tap the circle beside a task in Today or Week to mark it complete; tap again to reopen it. A daily progress bar and **All / To do / Completed** filters make it easy to review what remains. Completed tasks carry a checkmark in the widget.
+
+Completion is recorded by you. Reaching a task’s end time does not complete it. **Schedule ended** means the scheduled day has finished; **All done for today** means every task has been checked off. The widget’s current and next tasks still follow scheduled times.
+
 ### Import a week in one step
 
 Choose **Paste & Preview** to review the week before saving, or **Paste & Apply** to save it immediately after validation. Both check the full plan for missing days, invalid times, overlapping tasks, and empty titles. An invalid import leaves the saved plan unchanged.
 
-Importing the same week replaces that entire week. Plans for other weeks remain available.
+Importing the same week replaces that entire week. Plans for other weeks remain available. An unchanged task keeps its completion status when its date, time zone, title, and start/end times match. Changing only a reminder keeps the status; other changes create a new, incomplete task. Editing a task inside the app keeps its status.
 
 ### Edit, export, and keep a backup
 
-Browse any saved week by day. Add or remove tasks, change their titles and notes, and adjust start and end times. Export a week as JSON to save a copy or import it again later.
+Browse any saved week by day. Add or remove tasks, change their titles and notes, and adjust start and end times. Export a week as JSON to save a copy or import it again later. Exports contain the schedule, not local completion history; restoring on a new installation starts tasks as incomplete.
 
 ### Make the widget your own
 
@@ -169,15 +175,16 @@ After saving, check the dates in **周计划** (Weekly Plan), then return to the
 
 Explain what was added, cancelled, or moved. Ask your agent to preserve fixed commitments, rearrange the remaining tasks, and describe its changes before producing JSON. If you have edited the plan in the app, first copy the latest version from **周计划 → 导出 JSON** (Weekly Plan → Export JSON) so the agent works from the current schedule.
 
-> Update this latest plan: something has come up on Thursday evening, so that workout needs to move. Keep completed tasks and other fixed commitments, find a suitable workout slot, check for conflicts, and list the changes for my review. Once I confirm, keep the original week_start and return the complete seven-day JSON, including every unchanged task.
+> Update this latest plan: something has come up on Thursday evening, so that workout needs to move. Keep the tasks I identify as completed and other fixed commitments, find a suitable workout slot, check for conflicts, and list the changes for my review. Once I confirm, keep the original week_start and return the complete seven-day JSON, including every unchanged task.
 
 **Importing the same week_start replaces the entire saved week.** Always import the full week, rather than only the changed tasks. Export a backup before applying an update if you want to keep the previous version.
 
 ### Everyday editing and settings
 
+- **Track progress:** tap the circle beside a task in **Today** or **Week**. Use **All / To do / Completed** to filter the selected day. Marking complete, reopening, and editing all save locally and request a widget refresh.
 - **Edit tasks:** in **周计划** (Weekly Plan), select a week and day, then tap a task. Use **添加事项** to add one or the trash button to delete it.
 - **Widget text:** in **设置** (Settings), edit the top reflection or bottom heading and text, then tap **保存并更新小组件** (Save & Update Widget).
-- **Backups:** in **周计划 → 导出 JSON** (Weekly Plan → Export JSON), copy or share a file to Files. Export each week separately; widget text settings are not included in week exports.
+- **Backups:** in **周计划 → 导出 JSON** (Weekly Plan → Export JSON), copy or share a file to Files. Export each week separately; widget text settings and completion history are not included in week exports.
 
 <details>
 <summary>View the import screen</summary>

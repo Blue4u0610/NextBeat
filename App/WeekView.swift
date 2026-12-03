@@ -5,16 +5,18 @@ private struct EditorRoute: Identifiable {
     let id = UUID()
     let week: String
     let day: String
-    let index: Int?
+    let itemID: String?
     let item: ScheduleItem?
 }
 
 struct WeekView: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.nextBeatLanguage) private var language
     @EnvironmentObject private var model: NextBeatModel
     @State private var selectedDay: String?
     @State private var editor: EditorRoute?
     @State private var showingExport = false
+    @State private var filter: TaskFilter = .all
     @State private var actionError: Error?
 
     private var plan: WeekPlan? { model.selectedPlan }
@@ -44,7 +46,7 @@ struct WeekView: View {
         .navigationTitle(language.text("周计划", "Week"))
         .sheet(item: $editor) { route in
             TaskEditorView(item: route.item, day: route.day) { newItem in
-                try model.updateItem(week: route.week, day: route.day, index: route.index, item: newItem)
+                try model.updateItem(week: route.week, day: route.day, id: route.itemID, item: newItem)
             }
         }
         .sheet(isPresented: $showingExport) {
@@ -66,7 +68,10 @@ struct WeekView: View {
             Text(plan.timezone)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-            HStack(spacing: 12) {
+            let actionsLayout = textSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                : AnyLayout(HStackLayout(spacing: 12))
+            actionsLayout {
                 Menu {
                     ForEach(model.plans, id: \.weekStart) { week in
                         Button(week.weekStart) { model.selectedWeekStart = week.weekStart }
@@ -114,49 +119,53 @@ struct WeekView: View {
         let calendar = PlanValidator.calendar(for: TimeZone(identifier: plan.timezone)!)
         let dayStart = PlanValidator.parseDate(day.date, calendar: calendar)!
         return VStack(alignment: .leading, spacing: 12) {
-            HStack {
+            let headerLayout = textSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                : AnyLayout(HStackLayout(spacing: 8))
+            headerLayout {
                 Text(day.date)
                     .font(.headline)
-                Spacer()
+                if !textSize.isAccessibilitySize { Spacer() }
                 Button {
-                    editor = EditorRoute(week: plan.weekStart, day: day.date, index: nil, item: nil)
+                    editor = EditorRoute(week: plan.weekStart, day: day.date, itemID: nil, item: nil)
                 } label: {
                     Label(language.text("添加事项", "Add task"), systemImage: "plus")
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(NextBeatPalette.accent)
             }
-            if day.items.isEmpty {
-                Text(language.text("这一天没有安排", "No tasks on this day"))
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(20)
-                    .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 15))
-            }
-            ForEach(day.items.indices, id: \.self) { index in
-                let item = day.items[index]
+            TaskProgressView(items: day.items)
+            TaskFilterControl(selection: $filter)
+            let visibleItems = day.items.filter { filter.includes($0) }
+            if visibleItems.isEmpty { TaskListEmptyView(items: day.items, filter: filter) }
+            ForEach(visibleItems) { item in
                 let start = ClockTime(item.start).flatMap { PlanValidator.makeDate(day: dayStart, time: $0, calendar: calendar) }
                 let end = ClockTime(item.end, allowsDayEnd: true).flatMap { PlanValidator.makeDate(day: dayStart, time: $0, calendar: calendar) }
-                HStack(spacing: 6) {
+                HStack(spacing: 4) {
+                    CompletionButton(item: item) {
+                        do { try model.setCompleted(week: plan.weekStart, day: day.date, id: item.id, completed: !item.isCompleted) }
+                        catch { actionError = error }
+                    }
                     Button {
-                        editor = EditorRoute(week: plan.weekStart, day: day.date, index: index, item: item)
+                        editor = EditorRoute(week: plan.weekStart, day: day.date, itemID: item.id, item: item)
                     } label: {
                         TaskRow(item: item, isCurrent: start.map { $0 <= now && now < (end ?? .distantPast) } ?? false,
                                 isPast: end.map { $0 <= now } ?? false)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityIdentifier("edit-task-" + item.id)
                     .accessibilityHint(language.text("双击编辑", "Double-tap to edit"))
                     Button(role: .destructive) {
-                        do { try model.deleteItem(week: plan.weekStart, day: day.date, index: index) }
+                        do { try model.deleteItem(week: plan.weekStart, day: day.date, id: item.id) }
                         catch { actionError = error }
                     } label: {
-                        Image(systemName: "trash")
+                        Image(systemName: "trash").font(.footnote)
                             .frame(minWidth: 36, minHeight: 44)
                     }
                     .accessibilityLabel(language.text("删除\(item.title)", "Delete \(item.title)"))
                 }
             }
-            Text(language.text("轻点事项可修改；删除后会立即更新桌面小组件。", "Tap a task to edit it. Changes request a widget refresh."))
+            Text(language.text("轻点圆圈记录完成，轻点事项编辑。更改后会请求小组件刷新。", "Tap a circle to track completion, or a task to edit. Changes request a widget refresh."))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
@@ -198,8 +207,12 @@ struct TaskEditorView: View {
                 Section(language.text("\(day) · 事项", "\(day) · Task")) {
                     TextField(language.text("标题", "Title"), text: $title, axis: .vertical)
                         .lineLimit(1...4)
+                        .accessibilityLabel(language.text("标题", "Title"))
+                        .accessibilityIdentifier("task-title-field")
                     TextField(language.text("一句提示（可留空）", "A short reminder (optional)"), text: $tip, axis: .vertical)
                         .lineLimit(1...4)
+                        .accessibilityLabel(language.text("一句提示（可留空）", "A short reminder (optional)"))
+                        .accessibilityIdentifier("task-tip-field")
                 }
                 Section(language.text("时间 · 所属计划时区", "Time · plan’s time zone")) {
                     TextField(language.text("开始 HH:mm", "Start HH:mm"), text: $start)
@@ -250,6 +263,8 @@ struct ExportView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
+                Text(language.text("导出包含计划内容，不包含本机完成记录。重新导入同一周时，仍会保留匹配任务的完成状态。", "Exports contain the schedule, not local completion history. Re-importing on this device preserves matching tasks’ completion."))
+                    .font(.footnote).foregroundStyle(.secondary).padding()
                 Text(json)
                     .font(.footnote.monospaced())
                     .textSelection(.enabled)

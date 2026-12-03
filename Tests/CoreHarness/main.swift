@@ -24,7 +24,7 @@ func instant(_ text: String) -> Date { ISO8601DateFormatter().date(from: text)! 
 
 let original = week(5, items: [task("09:00", "10:00", "学习"), task("11:00", "12:00", "散步"), task("23:00", "24:00", "收尾")])
 try PlanValidator.validate(original)
-try check(PlanValidator.decode(PlanValidator.export(original)) == original, "JSON round trip")
+try check(PlanValidator.export(PlanValidator.decode(PlanValidator.export(original))) == PlanValidator.export(original), "JSON round trip")
 try check(PlanEngine.snapshot(in: [original], at: instant("2026-10-05T13:00:00Z")).current?.item.title == "学习", "task starts at exact boundary in JSON timezone")
 try check(PlanEngine.snapshot(in: [original], at: instant("2026-10-05T14:00:00Z")).phase == .gap, "end boundary starts gap")
 try check(PlanEngine.snapshot(in: [original], at: instant("2026-10-05T15:00:00Z")).current?.item.title == "散步", "next task starts")
@@ -60,15 +60,15 @@ let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().
 defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
 let repo = PlanRepository(fileURL: file)
 expectFailure("missing App Group configuration is explicit") { _ = try PlanRepository.appGroup() }
-_ = try repo.replace(original)
+let savedOriginal = try repo.replace(original)[0]
 var bad = original
 bad.days[0].items[0].end = "08:00"
 expectFailure("failed replacement") { _ = try repo.replace(bad) }
-try check(repo.load() == [original], "failed replacement preserves original")
+try check(repo.load() == [savedOriginal], "failed replacement preserves original")
 var second = week(12, items: [task("09:00", "10:00", "第二周")])
 _ = try repo.replace(second)
-try check(repo.load() == [original, second], "different weeks coexist")
+try check(repo.load().map { try PlanValidator.export($0) } == [savedOriginal, second].map { try PlanValidator.export($0) }, "different weeks coexist")
 second.days[0].items[0].title = "修改后"
 _ = try repo.replace(second)
-try check(repo.load() == [original, second], "replacement preserves other weeks")
+try check(repo.load().map { try PlanValidator.export($0) } == [savedOriginal, second].map { try PlanValidator.export($0) }, "replacement preserves other weeks")
 print("NextBeat core checks passed: \(checks)")

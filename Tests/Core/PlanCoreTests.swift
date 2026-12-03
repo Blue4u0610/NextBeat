@@ -71,20 +71,20 @@ final class PlanCoreTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
         let repository = PlanRepository(fileURL: url)
         let old = fixture(items: [item("09:00", "10:00", "原计划")])
-        _ = try repository.replace(old)
+        let saved = try repository.replace(old)
         var invalid = old
         invalid.days[0].items[0].end = "08:00"
         XCTAssertThrowsError(try repository.replace(invalid))
-        XCTAssertEqual(try repository.load(), [old])
+        XCTAssertEqual(try repository.load(), saved)
         var replacement = old
         replacement.days[0].items[0].title = "新计划"
         _ = try repository.replace(replacement)
-        XCTAssertEqual(try repository.load(), [replacement])
+        XCTAssertEqual(try PlanValidator.export(repository.load()[0]), try PlanValidator.export(replacement))
     }
 
     func testExportRoundTripAndTimelineTransitions() throws {
         let plan = fixture(items: [item("09:00", "10:00"), item("23:00", "24:00")])
-        XCTAssertEqual(try PlanValidator.decode(PlanValidator.export(plan)), plan)
+        XCTAssertEqual(try PlanValidator.export(PlanValidator.decode(PlanValidator.export(plan))), try PlanValidator.export(plan))
         let dates = PlanEngine.timelineDates(in: [plan], from: instant("2026-10-05T12:00:00Z"), through: instant("2026-10-06T05:00:00Z"))
         XCTAssertTrue(dates.contains(instant("2026-10-05T13:00:00Z")))
         XCTAssertTrue(dates.contains(instant("2026-10-05T14:00:00Z")))

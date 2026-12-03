@@ -118,27 +118,24 @@ final class NextBeatModel: ObservableObject {
         WidgetCenter.shared.reloadTimelines(ofKind: "NextBeatWidget")
     }
 
-    func updateItem(week: String, day: String, index: Int?, item: ScheduleItem) throws {
-        guard var plan = plans.first(where: { $0.weekStart == week }),
-              let dayIndex = plan.days.firstIndex(where: { $0.date == day }) else {
-            throw PlanIssue(message: "找不到 \(day) 的计划。", english: "No plan was found for \(day).")
-        }
-        if let index {
-            guard plan.days[dayIndex].items.indices.contains(index) else { throw PlanIssue(message: "找不到这项任务。", english: "This task could not be found.") }
-            plan.days[dayIndex].items[index] = item
-        } else {
-            plan.days[dayIndex].items.append(item)
-        }
-        try save(PlanValidator.sortedForEditing(plan))
+    private func apply(_ updated: [WeekPlan]) {
+        plans = updated
+        storageIssue = nil
+        WidgetCenter.shared.reloadTimelines(ofKind: "NextBeatWidget")
     }
 
-    func deleteItem(week: String, day: String, index: Int) throws {
-        guard var plan = plans.first(where: { $0.weekStart == week }),
-              let dayIndex = plan.days.firstIndex(where: { $0.date == day }),
-              plan.days[dayIndex].items.indices.contains(index) else {
-            throw PlanIssue(message: "找不到这项任务。", english: "This task could not be found.")
-        }
-        plan.days[dayIndex].items.remove(at: index)
-        try save(plan)
+    func setCompleted(week: String, day: String, id: String, completed: Bool) throws {
+        guard let repository else { throw storageIssue ?? Self.unavailableStorage }
+        apply(try repository.setCompleted(week: week, day: day, id: id, completed: completed))
+    }
+
+    func updateItem(week: String, day: String, id: String?, item: ScheduleItem) throws {
+        guard let repository else { throw storageIssue ?? Self.unavailableStorage }
+        apply(try repository.updateItem(week: week, day: day, id: id, item: item))
+    }
+
+    func deleteItem(week: String, day: String, id: String) throws {
+        guard let repository else { throw storageIssue ?? Self.unavailableStorage }
+        apply(try repository.deleteItem(week: week, day: day, id: id))
     }
 }

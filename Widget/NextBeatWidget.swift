@@ -126,6 +126,14 @@ struct NextBeatWidgetEntryView: View {
     }
     private var focusColor: Color { entry.snapshot.phase == .gap ? upcomingAccent : accent }
 
+    private var endingDetail: String {
+        switch entry.snapshot.phase {
+        case .completed: language.text("已完成全部 \(entry.snapshot.totalCount) 项任务。", "All \(entry.snapshot.totalCount) tasks completed.")
+        case .done: language.text("还有 \(entry.snapshot.remainingCount) 项未完成，轻点查看。", "\(entry.snapshot.remainingCount) tasks still open. Tap to review.")
+        default: language.text("轻点打开 App 查看完整计划。", "Tap to see your full plan.")
+        }
+    }
+
     private var focusedTask: TaskOccurrence? {
         switch entry.snapshot.phase {
         case .current: entry.snapshot.current
@@ -349,7 +357,7 @@ struct NextBeatWidgetEntryView: View {
         let upcoming = selected && entry.snapshot.phase == .gap
         let startColor = selected && !upcoming ? Color(red: 0.99, green: 0.97, blue: 0.94) : upcoming ? upcomingAccent : ink
         let endColor = selected && !upcoming ? Color(red: 0.97, green: 0.94, blue: 0.90).opacity(0.70) : mutedInk.opacity(0.78)
-        let titleColor = selected && !upcoming ? Color(red: 0.99, green: 0.97, blue: 0.94) : ink
+        let titleColor = selected && !upcoming ? Color(red: 0.99, green: 0.97, blue: 0.94) : item.isCompleted ? mutedInk : ink
 
         return VStack(alignment: .leading, spacing: 0) {
             Text(item.start)
@@ -362,7 +370,7 @@ struct NextBeatWidgetEntryView: View {
                 .foregroundStyle(endColor)
                 .lineLimit(1)
                 .minimumScaleFactor(0.78)
-            Text(item.title)
+            Text((item.isCompleted ? "✓ " : "") + item.title)
                 .font(.system(size: gridTitleSize, weight: selected ? .semibold : .regular))
                 .foregroundStyle(titleColor)
                 .lineLimit(1)
@@ -397,6 +405,7 @@ struct NextBeatWidgetEntryView: View {
             }
         }
         .accessibilityElement(children: .combine)
+        .accessibilityValue(item.isCompleted ? language.text("已完成", "Completed") : language.text("待完成", "To do"))
         .accessibilityLabel(language.text("\(day.date) \(item.start) 至 \(item.end) \(item.title)", "\(day.date), \(item.start) to \(item.end), \(item.title)") + (selected ? language.text("，", ", ") + (entry.snapshot.phase == .current ? language.text("正在进行", "Now") : language.text("下一项", "Up next")) : ""))
     }
 
@@ -414,7 +423,8 @@ struct NextBeatWidgetEntryView: View {
         let heading: String = switch entry.snapshot.phase {
         case .current: language.text("正在进行", "Now")
         case .gap: language.text("下一项", "Up next")
-        case .done: language.text("今日已完成", "Done for today")
+        case .done: language.text("今日日程已结束", "Schedule ended")
+        case .completed: language.text("今日全部完成", "All done for today")
         case .emptyDay: language.text("今天没有安排", "A day to yourself")
         default: language.text("本周没有计划", "No plan this week")
         }
@@ -436,7 +446,7 @@ struct NextBeatWidgetEntryView: View {
             .foregroundStyle(footerAccent)
 
             if let task = focusedTask {
-                Text(task.item.title)
+                Text((task.item.isCompleted ? "✓ " : "") + task.item.title)
                     .font(.subheadline.bold())
                     .foregroundStyle(footerInk)
                     .lineLimit(2)
@@ -447,7 +457,7 @@ struct NextBeatWidgetEntryView: View {
                     .foregroundStyle(footerInk.opacity(task.item.tip.isEmpty ? 0.6 : 0.9))
                     .lineLimit(2)
             } else {
-                Text(entry.snapshot.phase == .done ? language.text("今天的事项都已结束。", "Today’s scheduled tasks have ended.") : language.text("轻点打开 App 查看完整计划。", "Tap to see your full plan."))
+                Text(endingDetail)
                     .font(.caption)
                     .foregroundStyle(footerInk.opacity(0.85))
             }
@@ -599,7 +609,7 @@ struct NextBeatWidgetEntryView: View {
                             Text("\(item.start)—\(item.end)")
                                 .monospacedDigit()
                                 .foregroundStyle(highlighted ? accent : .secondary)
-                            Text(item.title)
+                            Text((item.isCompleted ? "✓ " : "") + item.title)
                                 .lineLimit(1)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
@@ -649,7 +659,7 @@ struct NextBeatWidgetEntryView: View {
                 }
                 .font(.caption2.monospacedDigit().weight(.bold))
                 .foregroundStyle(accent)
-                Text(task.item.title)
+                Text((task.item.isCompleted ? "✓ " : "") + task.item.title)
                     .font(expanded ? .headline : .subheadline.bold())
                     .lineLimit(expanded ? 2 : 1)
                     .minimumScaleFactor(0.85)
@@ -660,13 +670,14 @@ struct NextBeatWidgetEntryView: View {
                     .lineLimit(expanded ? 2 : 1)
             } else {
                 let message: String = switch entry.snapshot.phase {
-                case .done: language.text("今日已完成", "Done for today")
+                case .done: language.text("今日日程已结束", "Schedule ended")
+                case .completed: language.text("今日全部完成", "All done for today")
                 case .emptyDay: language.text("今天没有安排", "A day to yourself")
                 default: language.text("本周没有计划", "No plan this week")
                 }
                 Text(message)
                     .font(expanded ? .headline : .subheadline.bold())
-                Text(entry.snapshot.phase == .done ? language.text("今天的任务都已结束。", "Today’s scheduled tasks have ended.") : language.text("轻点打开 App 查看或调整计划。", "Tap to view or edit your plan."))
+                Text(endingDetail)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -736,7 +747,7 @@ struct NextBeatWidgetEntryView: View {
                     .foregroundStyle(accent)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
-                Text(current.item.title)
+                Text((current.item.isCompleted ? "✓ " : "") + current.item.title)
                     .font(isSmall ? .headline : .title3.bold())
                     .lineLimit(isSmall ? 2 : 2)
                     .minimumScaleFactor(0.8)
@@ -747,7 +758,8 @@ struct NextBeatWidgetEntryView: View {
                         .lineLimit(1)
                 }
                 if let next = entry.snapshot.next {
-                    Text(language.text("下一项  \(next.item.start)—\(next.item.end)  \(next.item.title)", "Next  \(next.item.start)—\(next.item.end)  \(next.item.title)"))
+                    let nextTitle = (next.item.isCompleted ? "✓ " : "") + next.item.title
+                    Text(language.text("下一项  \(next.item.start)—\(next.item.end)  \(nextTitle)", "Next  \(next.item.start)—\(next.item.end)  \(nextTitle)"))
                         .font(isSmall ? .caption2.monospacedDigit() : .caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                         .lineLimit(isSmall ? 2 : 1)
@@ -764,7 +776,7 @@ struct NextBeatWidgetEntryView: View {
                     .foregroundStyle(accent)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
-                Text(next.item.title)
+                Text((next.item.isCompleted ? "✓ " : "") + next.item.title)
                     .font(isSmall ? .headline : .title3.bold())
                     .lineLimit(2)
                 if !next.item.tip.isEmpty {
@@ -775,11 +787,15 @@ struct NextBeatWidgetEntryView: View {
                 }
             }
         case .done:
-            Text(language.text("今日已完成", "Done for today"))
+            Text(language.text("今日日程已结束", "Schedule ended"))
                 .font(isSmall ? .headline : .title3.bold())
-            Text(language.text("今天的安排已结束", "Your schedule has ended"))
+            Text(endingDetail)
                 .font(.caption)
                 .foregroundStyle(.secondary)
+        case .completed:
+            Label(language.text("今日全部完成", "All done for today"), systemImage: "checkmark.circle.fill")
+                .font(isSmall ? .headline : .title3.bold()).foregroundStyle(accent)
+            Text(endingDetail).font(.caption).foregroundStyle(.secondary)
         case .emptyDay:
             Text(language.text("今天没有安排", "A day to yourself"))
                 .font(isSmall ? .headline : .title3.bold())
@@ -963,5 +979,20 @@ private func previewEntry(_ hour: Int, _ minute: Int, day: Int = 5,
     NextBeatWidgetEntryView(entry: previewEntry(9, 30, plans: [PreviewFixtures.englishWeek], language: .english),
                            familyOverride: .systemSmall)
         .frame(width: 170, height: 170)
+        .preferredColorScheme(.dark)
+}
+
+
+#Preview("Completion · current and all done", as: .systemMedium, widget: {
+    NextBeatWidget()
+}, timeline: {
+    previewEntry(9, 30, plans: [PreviewFixtures.partlyCompletedWeek], language: .english)
+    previewEntry(18, 0, plans: [PreviewFixtures.partlyCompletedWeek], language: .english)
+    previewEntry(18, 0, plans: [PreviewFixtures.completedWeek], language: .english)
+})
+
+#Preview("Completion · timetable · dark") {
+    NextBeatWidgetEntryView(entry: previewEntry(9, 30, plans: [PreviewFixtures.partlyCompletedWeek], language: .english), familyOverride: .systemLarge)
+        .frame(width: 360, height: 380)
         .preferredColorScheme(.dark)
 }

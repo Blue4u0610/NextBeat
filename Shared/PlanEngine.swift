@@ -11,7 +11,8 @@ enum DayPhase: Equatable {
     case noPlan
     case current
     case gap
-    case done
+    case done // Scheduled time has ended; does not imply completion.
+    case completed
     case emptyDay
 }
 
@@ -21,6 +22,9 @@ struct DaySnapshot: Equatable {
     let timezone: String?
     let current: TaskOccurrence?
     let next: TaskOccurrence?
+    var totalCount: Int = 0
+    var completedCount: Int = 0
+    var remainingCount: Int { totalCount - completedCount }
 
     static let noPlan = DaySnapshot(phase: .noPlan, today: nil, timezone: nil, current: nil, next: nil)
 }
@@ -58,10 +62,12 @@ enum PlanEngine {
         let next = occurrences.first { $0.start > now }
         let phase: DayPhase
         if day.items.isEmpty { phase = .emptyDay }
+        else if day.items.allSatisfy(\.isCompleted) { phase = .completed }
         else if current != nil { phase = .current }
         else if next != nil { phase = .gap }
         else { phase = .done }
-        return DaySnapshot(phase: phase, today: today, timezone: plan.timezone, current: current, next: next)
+        return DaySnapshot(phase: phase, today: today, timezone: plan.timezone, current: current, next: next,
+                           totalCount: day.items.count, completedCount: day.items.filter(\.isCompleted).count)
     }
 
     static func timelineDates(in plans: [WeekPlan], from now: Date, through horizon: Date) -> [Date] {

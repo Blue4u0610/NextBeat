@@ -45,6 +45,8 @@ struct HomeView: View {
     @Environment(\.nextBeatLanguage) private var language
     @EnvironmentObject private var model: NextBeatModel
     var now: Date? = nil
+    @State private var filter: TaskFilter = .all
+    @State private var actionError: Error?
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
@@ -60,7 +62,10 @@ struct HomeView: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
 
-                    DayStatusCard(snapshot: snapshot)
+                    DayStatusCard(snapshot: snapshot) { task in
+                        guard let plan = PlanEngine.activePlan(in: model.plans, at: now ?? context.date) else { return }
+                        setCompleted(task.item, plan: plan, day: task.day)
+                    }
 
                     if snapshot.phase == .noPlan {
                         Text(language.text("在“导入”页粘贴你的 AI Agent 生成的七天 JSON，验证后保存。", "Paste the seven-day JSON from your AI agent in Import, then review and save it."))
@@ -72,14 +77,16 @@ struct HomeView: View {
                         VStack(alignment: .leading, spacing: 12) {
                             Text(language.text("今日课表", "Today’s schedule"))
                                 .font(.headline)
-                            if day.items.isEmpty {
-                                Text(language.text("今天没有安排事项", "No tasks scheduled today"))
-                                    .foregroundStyle(.secondary)
-                            } else {
-                                ForEach(day.items.indices, id: \.self) { index in
-                                    TaskRow(item: day.items[index],
-                                            isCurrent: snapshot.current?.item == day.items[index],
-                                            isPast: ClockTime(day.items[index].end, allowsDayEnd: true).map { end in
+                            TaskProgressView(items: day.items)
+                            TaskFilterControl(selection: $filter)
+                            let visibleItems = day.items.filter { filter.includes($0) }
+                            if visibleItems.isEmpty { TaskListEmptyView(items: day.items, filter: filter) }
+                            ForEach(visibleItems) { item in
+                                HStack(alignment: .center, spacing: 4) {
+                                    CompletionButton(item: item) { setCompleted(item, plan: plan, day: day.date) }
+                                    TaskRow(item: item,
+                                            isCurrent: snapshot.current?.item.id == item.id,
+                                            isPast: ClockTime(item.end, allowsDayEnd: true).map { end in
                                                 let calendar = PlanValidator.calendar(for: TimeZone(identifier: plan.timezone)!)
                                                 let dayStart = PlanValidator.parseDate(day.date, calendar: calendar)!
                                                 return (PlanValidator.makeDate(day: dayStart, time: end, calendar: calendar) ?? .distantFuture) <= (now ?? context.date)
@@ -97,12 +104,21 @@ struct HomeView: View {
             .background(Color(uiColor: .systemGroupedBackground))
         }
         .navigationTitle("NextBeat")
+        .alert(language.text("操作失败", "Couldn’t save changes"), isPresented: Binding(get: { actionError != nil }, set: { if !$0 { actionError = nil } })) {
+            Button(language.text("好", "OK"), role: .cancel) { actionError = nil }
+        } message: { Text(actionError?.localizedDescription(in: language) ?? "") }
+    }
+
+    private func setCompleted(_ item: ScheduleItem, plan: WeekPlan, day: String) {
+        do { try model.setCompleted(week: plan.weekStart, day: day, id: item.id, completed: !item.isCompleted) }
+        catch { actionError = error }
     }
 }
 
 struct DayStatusCard: View {
     @Environment(\.nextBeatLanguage) private var language
     let snapshot: DaySnapshot
+    var onToggle: ((TaskOccurrence) -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -126,6 +142,7 @@ struct DayStatusCard: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .background(NextBeatPalette.accent.opacity(0.09), in: RoundedRectangle(cornerRadius: 12))
                     }
+                    completionAction(current)
                     Divider()
                     if let next = snapshot.next {
                         nextLine(next)
@@ -147,12 +164,18 @@ struct DayStatusCard: View {
                         .font(.title2.bold())
                         .fixedSize(horizontal: false, vertical: true)
                     if !next.item.tip.isEmpty { Text(next.item.tip).foregroundStyle(.secondary) }
+                    completionAction(next)
                 }
             case .done:
-                Label(language.text("今日已完成", "Done for today"), systemImage: "checkmark.circle.fill")
+                Label(language.text("今日日程已结束", "Schedule ended"), systemImage: "clock")
                     .font(.title2.bold())
                     .foregroundStyle(NextBeatPalette.accent)
-                Text(language.text("今天的计划都完成了，休息一下吧。", "Your scheduled time is over. Take a break."))
+                Text(language.text("还有 \(snapshot.remainingCount) 项未标记完成，可在下方继续记录。", "\(snapshot.remainingCount) tasks are still open. You can update them below."))
+                    .foregroundStyle(.secondary)
+            case .completed:
+                Label(language.text("今日全部完成", "All done for today"), systemImage: "checkmark.circle.fill")
+                    .font(.title2.bold()).foregroundStyle(NextBeatPalette.accent)
+                Text(language.text("已完成今天全部 \(snapshot.totalCount) 项任务。", "You’ve completed all \(snapshot.totalCount) tasks today."))
                     .foregroundStyle(.secondary)
             case .emptyDay:
                 Label(language.text("今天没有安排", "A day to yourself"), systemImage: "leaf")
@@ -173,6 +196,19 @@ struct DayStatusCard: View {
         .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22))
     }
 
+    @ViewBuilder
+    private func completionAction(_ task: TaskOccurrence) -> some View {
+        if let onToggle {
+            Button { onToggle(task) } label: {
+                Label(language.text(task.item.isCompleted ? "已完成 · 撤销" : "标记完成", task.item.isCompleted ? "Completed · Undo" : "Mark complete"),
+                      systemImage: task.item.isCompleted ? "checkmark.circle.fill" : "circle")
+                    .font(.subheadline.weight(.medium))
+            }
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("focus-completion-" + task.item.id)
+        }
+    }
+
     private func nextLine(_ next: TaskOccurrence) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text(language.text("下一项", "Up next"))
@@ -180,7 +216,7 @@ struct DayStatusCard: View {
                 .foregroundStyle(.secondary)
             Text(next.item.start)
                 .font(.subheadline.monospacedDigit().weight(.semibold))
-            Text(next.item.title)
+            Text((next.item.isCompleted ? "✓ " : "") + next.item.title)
                 .font(.subheadline)
                 .lineLimit(2)
         }
@@ -189,43 +225,62 @@ struct DayStatusCard: View {
 
 struct TaskRow: View {
     @Environment(\.nextBeatLanguage) private var language
+    @Environment(\.dynamicTypeSize) private var textSize
     let item: ScheduleItem
     var isCurrent = false
     var isPast = false
 
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(item.start)
-                Text(item.end)
-                    .foregroundStyle(.secondary)
-            }
-            .font(.subheadline.monospacedDigit())
-            .frame(width: 48, alignment: .leading)
-            Rectangle()
-                .fill(isCurrent ? NextBeatPalette.accent : Color.gray.opacity(0.35))
-                .frame(width: 3)
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text(item.title)
-                        .font(.body.weight(isCurrent ? .semibold : .regular))
-                        .fixedSize(horizontal: false, vertical: true)
-                    if isCurrent { Image(systemName: "circle.fill").font(.caption2).foregroundStyle(NextBeatPalette.accent) }
+        Group {
+            if textSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 10) {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 12) { startTime; endTime }.fixedSize()
+                        VStack(alignment: .leading, spacing: 3) { startTime; endTime }
+                    }
+                    .font(.caption.monospacedDigit())
+                    details
                 }
-                if !item.tip.isEmpty {
-                    Text(item.tip)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+            } else {
+                HStack(alignment: .top, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 3) { startTime; endTime }
+                        .font(.subheadline.monospacedDigit())
+                        .frame(width: 48, alignment: .leading)
+                    Rectangle()
+                        .fill(isCurrent ? NextBeatPalette.accent : Color.gray.opacity(0.35))
+                        .frame(width: 3)
+                    details
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .foregroundStyle(isPast ? Color.secondary : Color.primary)
+        .foregroundStyle(item.isCompleted || isPast ? Color.secondary : Color.primary)
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(isCurrent ? NextBeatPalette.accent.opacity(0.10) : Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 15))
         .accessibilityElement(children: .combine)
+        .accessibilityValue(item.isCompleted ? language.text("已完成", "Completed") : language.text("待完成", "To do"))
+    }
+
+    private var startTime: some View { Text(item.start).accessibilityLabel(language.text("开始 \(item.start)", "Start \(item.start)")) }
+    private var endTime: some View { Text(item.end).foregroundStyle(.secondary).accessibilityLabel(language.text("结束 \(item.end)", "End \(item.end)")) }
+
+    private var details: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(item.title)
+                    .font(.body.weight(isCurrent ? .semibold : .regular))
+                    .fixedSize(horizontal: false, vertical: true)
+                if item.isCompleted { Image(systemName: "checkmark").font(.caption.weight(.semibold)).foregroundStyle(.secondary) }
+                if isCurrent { Image(systemName: "circle.fill").font(.caption2).foregroundStyle(NextBeatPalette.accent) }
+            }
+            if !item.tip.isEmpty {
+                Text(item.tip)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -264,4 +319,110 @@ struct TaskRow: View {
         .environment(\.locale, AppLanguage.english.locale)
         .preferredColorScheme(.dark)
         .environment(\.dynamicTypeSize, .accessibility1)
+}
+
+
+struct CompletionButton: View {
+    @Environment(\.nextBeatLanguage) private var language
+    let item: ScheduleItem
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: item.isCompleted ? "checkmark.circle.fill" : "circle")
+                .font(.system(size: 23, weight: .regular))
+                .foregroundStyle(item.isCompleted ? NextBeatPalette.accent : Color.secondary)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(item.isCompleted ? language.text("撤销完成：\(item.title)", "Reopen: \(item.title)") : language.text("标记完成：\(item.title)", "Complete: \(item.title)"))
+        .accessibilityValue(item.isCompleted ? language.text("已完成", "Completed") : language.text("待完成", "To do"))
+        .accessibilityIdentifier("completion-" + item.id)
+    }
+}
+
+struct TaskProgressView: View {
+    @Environment(\.nextBeatLanguage) private var language
+    let items: [ScheduleItem]
+    private var count: Int { items.filter(\.isCompleted).count }
+
+    var body: some View {
+        if !items.isEmpty {
+            VStack(alignment: .leading, spacing: 7) {
+                Text(language.text("已完成 \(count) / \(items.count)", "\(count) of \(items.count) completed"))
+                    .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("completion-progress")
+                ProgressView(value: Double(count), total: Double(items.count))
+                    .tint(NextBeatPalette.accent).accessibilityHidden(true)
+            }
+        }
+    }
+}
+
+struct TaskFilterControl: View {
+    @Environment(\.nextBeatLanguage) private var language
+    @Environment(\.dynamicTypeSize) private var textSize
+    @Binding var selection: TaskFilter
+
+    var body: some View {
+        Group {
+            if textSize.isAccessibilitySize {
+                picker.pickerStyle(.menu)
+            } else {
+                picker.pickerStyle(.segmented)
+            }
+        }
+        .accessibilityIdentifier("task-filter")
+    }
+
+    private var picker: some View {
+        Picker(language.text("任务筛选", "Task filter"), selection: $selection) {
+            ForEach(TaskFilter.allCases) { filter in
+                Text(filter.title(in: language)).tag(filter)
+            }
+        }
+    }
+}
+
+struct TaskListEmptyView: View {
+    @Environment(\.nextBeatLanguage) private var language
+    let items: [ScheduleItem]
+    let filter: TaskFilter
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label(title, systemImage: items.isEmpty ? "calendar" : filter == .todo ? "checkmark.circle" : "circle.dashed")
+                .font(.subheadline.weight(.semibold))
+            Text(detail).font(.footnote).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).padding(18)
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 15))
+        .accessibilityIdentifier("task-filter-empty")
+    }
+
+    private var title: String {
+        if items.isEmpty { return language.text("这一天没有安排", "No tasks on this day") }
+        return filter == .todo ? language.text("全部完成了", "Everything is complete") : language.text("还没有已完成的任务", "No completed tasks yet")
+    }
+
+    private var detail: String {
+        if items.isEmpty { return language.text("添加一项任务，或导入更新后的周计划。", "Add a task or import an updated weekly plan.") }
+        return filter == .todo ? language.text("可切换到“已完成”查看或撤销。", "Switch to Completed to review or reopen a task.") : language.text("轻点任务旁的圆圈，记录你的进度。", "Tap the circle beside a task to record your progress.")
+    }
+}
+
+
+#Preview("Completion · English · large text") {
+    NavigationStack { HomeView(now: PreviewFixtures.time(9, 30)) }
+        .environmentObject(NextBeatModel(previewPlans: [PreviewFixtures.partlyCompletedWeek]))
+        .environment(\.nextBeatLanguage, .english)
+        .environment(\.dynamicTypeSize, .accessibility1)
+}
+
+#Preview("All completed · dark") {
+    NavigationStack { HomeView(now: PreviewFixtures.time(18, 0)) }
+        .environmentObject(NextBeatModel(previewPlans: [PreviewFixtures.completedWeek]))
+        .environment(\.nextBeatLanguage, .english)
+        .preferredColorScheme(.dark)
 }

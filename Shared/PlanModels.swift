@@ -1,10 +1,79 @@
 import Foundation
 
-struct ScheduleItem: Codable, Equatable, Sendable {
+extension CodingUserInfoKey {
+    static let planJSON = CodingUserInfoKey(rawValue: "nextbeat.planJSON")!
+    static let requiresTaskIdentity = CodingUserInfoKey(rawValue: "nextbeat.requiresTaskIdentity")!
+}
+
+struct ScheduleItem: Codable, Equatable, Identifiable, Sendable {
+    var id: String = UUID().uuidString
     var start: String
     var end: String
     var title: String
     var tip: String
+    var isCompleted = false
+
+    enum CodingKeys: String, CodingKey { case id, start, end, title, tip, isCompleted }
+
+    init(id: String = UUID().uuidString, start: String, end: String, title: String, tip: String, isCompleted: Bool = false) {
+        self.id = id
+        self.start = start
+        self.end = end
+        self.title = title
+        self.tip = tip
+        self.isCompleted = isCompleted
+    }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        start = try values.decode(String.self, forKey: .start)
+        end = try values.decode(String.self, forKey: .end)
+        title = try values.decode(String.self, forKey: .title)
+        tip = try values.decode(String.self, forKey: .tip)
+        // AI input describes a schedule, never authorizes changing local completion records.
+        if decoder.userInfo[.planJSON] as? Bool != true {
+            if decoder.userInfo[.requiresTaskIdentity] as? Bool == true {
+                id = try values.decode(String.self, forKey: .id)
+                isCompleted = try values.decode(Bool.self, forKey: .isCompleted)
+            } else {
+                id = try values.decodeIfPresent(String.self, forKey: .id) ?? UUID().uuidString
+                isCompleted = try values.decodeIfPresent(Bool.self, forKey: .isCompleted) ?? false
+            }
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(start, forKey: .start)
+        try values.encode(end, forKey: .end)
+        try values.encode(title, forKey: .title)
+        try values.encode(tip, forKey: .tip)
+        if encoder.userInfo[.planJSON] as? Bool != true {
+            try values.encode(id, forKey: .id)
+            try values.encode(isCompleted, forKey: .isCompleted)
+        }
+    }
+}
+
+enum TaskFilter: String, CaseIterable, Identifiable {
+    case all, todo, completed
+    var id: String { rawValue }
+
+    func includes(_ item: ScheduleItem) -> Bool {
+        switch self {
+        case .all: true
+        case .todo: !item.isCompleted
+        case .completed: item.isCompleted
+        }
+    }
+
+    func title(in language: AppLanguage) -> String {
+        switch self {
+        case .all: language.text("全部", "All")
+        case .todo: language.text("待完成", "To do")
+        case .completed: language.text("已完成", "Completed")
+        }
+    }
 }
 
 struct PlanDay: Codable, Equatable, Sendable {
@@ -52,7 +121,9 @@ enum PlanValidator {
         guard let data = json.data(using: .utf8) else { throw PlanIssue(message: "JSON 不是有效的 UTF-8 文本。", english: "JSON is not valid UTF-8 text.") }
         let plan: WeekPlan
         do {
-            plan = try JSONDecoder().decode(WeekPlan.self, from: data)
+            let decoder = JSONDecoder()
+            decoder.userInfo[.planJSON] = true
+            plan = try decoder.decode(WeekPlan.self, from: data)
         } catch {
             throw PlanIssue(message: describeDecodingError(error, json: data, language: .chinese),
                             english: describeDecodingError(error, json: data, language: .english))
@@ -132,7 +203,8 @@ enum PlanValidator {
     static func export(_ plan: WeekPlan) throws -> String {
         try validate(plan)
         let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .withoutEscapingSlashes]
+        encoder.userInfo[.planJSON] = true
+        encoder.outputFormatting = [.prettyPrinted, .withoutEscapingSlashes, .sortedKeys]
         let data = try encoder.encode(plan)
         return String(decoding: data, as: UTF8.self)
     }

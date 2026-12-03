@@ -66,6 +66,18 @@ enum PreviewFixtures {
         return plan
     }()
 
+    static let partlyCompletedWeek: WeekPlan = {
+        var plan = englishWeek
+        plan.days[0].items[0].isCompleted = true
+        return plan
+    }()
+
+    static let completedWeek: WeekPlan = {
+        var plan = englishWeek
+        for index in plan.days[0].items.indices { plan.days[0].items[index].isCompleted = true }
+        return plan
+    }()
+
     static func time(_ hour: Int, _ minute: Int, day: Int = 5) -> Date {
         let calendar = PlanValidator.calendar(for: TimeZone(identifier: "America/New_York")!)
         return calendar.date(from: DateComponents(timeZone: calendar.timeZone, year: 2026, month: 10, day: day, hour: hour, minute: minute))!
